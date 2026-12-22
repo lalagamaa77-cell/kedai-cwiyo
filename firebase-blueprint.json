@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Aplikasi premium dalam pricelist Kedai Cwiyo.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": {
+          "type": "string",
+          "enum": ["Streaming", "AI Needs", "Music", "Editing", "Education"]
+        },
+        "subtitle": { "type": "string", "maxLength": 100 },
+        "badge": { "type": "string", "maxLength": 24 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "variants": {
+          "type": "array",
+          "description": "Maksimal 25 varian paket (type, duration, priceK, opsional addons)."
+        },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "active", "sortOrder", "variants", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Voucher": {
+      "title": "Voucher",
+      "description": "Kode promo voucher Kedai Cwiyo.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 140 },
+        "discountType": { "type": "string", "enum": ["fixed", "percent"] },
+        "value": { "type": "number" },
+        "minPurchaseK": { "type": "number" },
+        "maxDiscountK": { "type": "number" },
+        "stubLabel": { "type": "string", "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "title", "description", "discountType", "value", "minPurchaseK", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "FlashSale": {
+      "title": "FlashSale",
+      "description": "Slot flash sale dengan hitung mundur Kedai Cwiyo.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "type": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "duration": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "originalPriceK": { "type": "number" },
+        "salePriceK": { "type": "number" },
+        "quota": { "type": "number" },
+        "endsAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "type", "duration", "originalPriceK", "salePriceK", "quota", "endsAt", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Daftar UID admin Kedai Cwiyo yang diizinkan mengelola pricelist, voucher, dan flash sale.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Katalog aplikasi premium Kedai Cwiyo. Dibaca publik untuk produk aktif, diubah hanya oleh admin."
+    },
+    "/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/Voucher" },
+      "description": "Voucher promo Kedai Cwiyo. Dibaca publik untuk voucher aktif, diubah hanya oleh admin."
+    },
+    "/flash_sales/{saleId}": {
+      "schema": { "$ref": "#/entities/FlashSale" },
+      "description": "Flash sale aktif Kedai Cwiyo. Dibaca publik untuk item aktif, diubah hanya oleh admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Registry UID admin. Dibaca oleh pemilik UID atau owner utama, hanya dikelola owner utama."
+    }
+  }
+}

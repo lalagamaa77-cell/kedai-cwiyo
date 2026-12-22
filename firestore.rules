@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'lalagamaa77@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'category', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'subtitle', 'badge', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.category in ['Streaming', 'AI Needs', 'Music', 'Editing', 'Education']
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 100))
+        && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 25
+        && data.variants[0] is map
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVoucher(data) {
+      return data.keys().hasAll(['code', 'title', 'description', 'discountType', 'value', 'minPurchaseK', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'title', 'description', 'discountType', 'value', 'minPurchaseK', 'maxDiscountK', 'stubLabel', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 24 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.description is string && data.description.size() <= 140
+        && data.discountType in ['fixed', 'percent']
+        && data.value is number && data.value > 0 && (data.discountType == 'fixed' ? data.value <= 10000 : data.value <= 100)
+        && data.minPurchaseK is number && data.minPurchaseK >= 0 && data.minPurchaseK <= 100000
+        && (!('maxDiscountK' in data) || (data.maxDiscountK is number && data.maxDiscountK >= 0 && data.maxDiscountK <= 10000))
+        && (!('stubLabel' in data) || (data.stubLabel is string && data.stubLabel.size() <= 20))
+        && data.active is bool
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFlashSale(data) {
+      return data.keys().hasAll(['productId', 'productName', 'type', 'duration', 'originalPriceK', 'salePriceK', 'quota', 'endsAt', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['productId', 'productName', 'type', 'duration', 'originalPriceK', 'salePriceK', 'quota', 'endsAt', 'active', 'ownerId', 'createdAt', 'updatedAt'])
+        && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 60
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 40
+        && data.duration is string && data.duration.size() >= 1 && data.duration.size() <= 40
+        && data.originalPriceK is number && data.originalPriceK > 0 && data.originalPriceK <= 100000
+        && data.salePriceK is number && data.salePriceK > 0 && data.salePriceK <= 100000
+        && data.quota is number && data.quota >= 0 && data.quota <= 10000
+        && data.endsAt is string && data.endsAt.size() >= 10 && data.endsAt.size() <= 40
+        && data.active is bool
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp;
+    }
+
+    // Pricelist products (public read for active items, admin write)
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'subtitle', 'badge', 'active', 'sortOrder', 'variants', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(productId) && isAdmin();
+    }
+
+    // Vouchers (public read for active items, admin write)
+    match /vouchers/{voucherId} {
+      allow get: if isValidId(voucherId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(voucherId)
+        && isValidVoucher(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(voucherId)
+        && isValidVoucher(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'description', 'discountType', 'value', 'minPurchaseK', 'maxDiscountK', 'stubLabel', 'active', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(voucherId) && isAdmin();
+    }
+
+    // Flash sales (public read for active items, admin write)
+    match /flash_sales/{saleId} {
+      allow get: if isValidId(saleId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(saleId)
+        && isValidFlashSale(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(saleId)
+        && isValidFlashSale(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['productId', 'productName', 'type', 'duration', 'originalPriceK', 'salePriceK', 'quota', 'endsAt', 'active', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(saleId) && isAdmin();
+    }
+
+    // Admin UID registry (strictly managed by bootstrapped owner email)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isOwnerAdmin());
+      allow list: if isOwnerAdmin();
+      allow create: if isSignedIn()
+        && isValidId(adminUid)
+        && isValidAdminUser(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && isOwnerAdmin();
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(adminUid) && isOwnerAdmin();
+    }
+  }
+}

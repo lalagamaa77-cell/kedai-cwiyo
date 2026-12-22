@@ -1,0 +1,277 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Nunito", ui-rounded, system-ui, sans-serif;
+
+  --color-cwiyo-sky: #dff2ff;
+  --color-cwiyo-blue: #6bb9f0;
+  --color-cwiyo-blue-deep: #3478b5;
+  --color-cwiyo-lavender: #ede6ff;
+  --color-cwiyo-purple: #a78bfa;
+  --color-cwiyo-purple-deep: #5b3fa6;
+  --color-cwiyo-pink: #ffe4ef;
+  --color-cwiyo-rose: #f25f92;
+  --color-cwiyo-rose-deep: #c4366b;
+  --color-cwiyo-butter: #fff3b0;
+  --color-cwiyo-ink: #2c2454;
+  --color-cwiyo-muted: #5b5282;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-cwiyo-ink);
+    background-color: #eef5ff;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background-color: #fffbe6;
+    background-image:
+      repeating-linear-gradient(
+        90deg,
+        rgba(255, 238, 148, 0.34) 0px,
+        rgba(255, 238, 148, 0.34) 26px,
+        rgba(255, 255, 255, 0.24) 26px,
+        rgba(255, 255, 255, 0.24) 52px
+      ),
+      linear-gradient(
+        180deg,
+        #bfeaff 0%,
+        #fff6c4 44%,
+        #efe7ff 74%,
+        #ffe7f2 100%
+      );
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Soft pastel ticket card matching reference dashed border style */
+.cwiyo-ticket {
+  position: relative;
+  background-color: #fffef9;
+  border: 2px dashed #f0c94f;
+  box-shadow: 0 6px 20px rgba(133, 108, 36, 0.11);
+}
+
+.cwiyo-ticket-pink {
+  background-color: #fffafd;
+  border: 2px dashed #ed90b5;
+  box-shadow: 0 6px 20px rgba(196, 54, 107, 0.08);
+}
+
+.cwiyo-ticket-purple {
+  background-color: #fffdf5;
+  border: 2px dashed #b99cf7;
+  box-shadow: 0 6px 20px rgba(91, 63, 166, 0.1);
+}
+
+/* Cute animated gradient shimmer for KEDAI CWIYO name */
+@keyframes cwiyoGradientShift {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes cwiyoWaveLetter {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+  75% {
+    transform: translateY(1.5px) rotate(2deg);
+  }
+}
+
+@keyframes cwiyoFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes cwiyoBounceIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cwiyoSheetUp {
+  0% {
+    transform: translateY(100%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes cwiyoFadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes cwiyoFlowerFall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(var(--sway-x, 28px), 52vh, 0) rotate(180deg);
+    opacity: 0.88;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(calc(var(--sway-x, 28px) * -0.4), 112vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cwiyoPopBadge {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes cwiyoGlowPulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 6px rgba(255, 110, 168, 0.7))
+      drop-shadow(0 0 14px rgba(255, 224, 85, 0.65));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(141, 92, 246, 0.85))
+      drop-shadow(0 0 22px rgba(107, 185, 240, 0.8));
+  }
+}
+
+.cwiyo-title-animated {
+  background: linear-gradient(
+    90deg,
+    #3f82c4 0%,
+    #7e5bef 32%,
+    #e64c85 65%,
+    #e8a810 85%,
+    #3f82c4 100%
+  );
+  background-size: 260% 260%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cwiyoGradientShift 4.5s ease-in-out infinite,
+    cwiyoGlowPulse 2.4s ease-in-out infinite;
+}
+
+.cwiyo-glow-text {
+  background: linear-gradient(90deg, #ff3e8a, #ffb703, #7c3aed, #2596ff, #ff3e8a);
+  background-size: 240% 240%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cwiyoGradientShift 4s ease-in-out infinite,
+    cwiyoGlowPulse 2.2s ease-in-out infinite;
+}
+
+.cwiyo-wave-char {
+  display: inline-block;
+  animation: cwiyoWaveLetter 2.8s ease-in-out infinite;
+}
+
+.cwiyo-float {
+  animation: cwiyoFloat 3.6s ease-in-out infinite;
+}
+
+.cwiyo-bounce-in {
+  animation: cwiyoBounceIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cwiyo-sheet-up {
+  animation: cwiyoSheetUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.cwiyo-fade-in {
+  animation: cwiyoFadeIn 0.2s ease-out forwards;
+}
+
+.cwiyo-badge-pop {
+  animation: cwiyoPopBadge 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cwiyo-flower {
+  position: fixed;
+  top: -36px;
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, opacity;
+  animation-name: cwiyoFlowerFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+/* Custom subtle scrollbars for filter pills row */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cwiyo-flower {
+    display: none;
+  }
+  .cwiyo-title-animated,
+  .cwiyo-glow-text,
+  .cwiyo-wave-char,
+  .cwiyo-float,
+  .cwiyo-bounce-in,
+  .cwiyo-sheet-up,
+  .cwiyo-fade-in,
+  .cwiyo-badge-pop {
+    animation: none !important;
+  }
+}

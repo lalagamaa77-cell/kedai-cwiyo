@@ -1,0 +1,6 @@
+{
+  "name": "CWIYO PRICELIST",
+  "description": "Katalog dan pemesanan aplikasi premium Kedai Cwiyo dengan tema pastel lucu, keranjang belanja, loyalty card, dan order langsung via WhatsApp (QRIS only).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
