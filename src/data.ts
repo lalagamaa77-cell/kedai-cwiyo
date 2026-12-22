@@ -99,6 +99,41 @@ export const STORE_INFO = {
   loyaltyReward8: 'Free 1 app dari Cwiyo',
 } as const;
 
+export const ORDER_RULES = {
+  title: 'read before ordering !',
+  items: [
+    'harap tanyakan stok terlebih dahulu',
+    'harga yang tertera sudah fix (tidak ada tawar menawar)',
+    'harga bisa berubah sewaktu-waktu (harap konfirmasi ke seller terlebih dahulu)',
+    'proses order 5 - 30 menit setelah pembayaran',
+    'no refund! pastikan sudah fix order',
+    'proses garansi 1-3 hari, max 7 hari. jangan re-chat jika belum melebihi estimasi',
+    'send bukti log in untuk claim garansi (no ss = no garansi)',
+    "this is the black market, so don't have high expectations — be a smart buyer!",
+  ],
+  footerPrefix: 'Thank you, and happy shopping at',
+  footerHighlight: 'kedai cwiyo',
+  handle: '@CWIYOCHIP',
+} as const;
+
+export interface Testimonial {
+  id: string;
+  authorName: string;
+  productName?: string;
+  rating: number;
+  message: string;
+  displayDate?: string;
+  createdAt: string;
+}
+
+export interface TestimonialComment {
+  id: string;
+  authorName: string;
+  isAdmin: boolean;
+  message: string;
+  createdAt: string;
+}
+
 export const CATEGORIES: ProductCategory[] = [
   'Semua',
   'Streaming',

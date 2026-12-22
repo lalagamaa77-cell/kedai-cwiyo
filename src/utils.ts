@@ -199,3 +199,58 @@ export function buildWhatsAppOrderUrl(params: {
   const encoded = encodeURIComponent(lines.join('\n'));
   return `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encoded}`;
 }
+
+export function buildWhatsAppLoyaltyClaimUrl(params: {
+  stampCount: number;
+  pendingCount: number;
+  claimType: 'verify' | '4th_10pct' | '8th_free';
+  stamps: StampRecord[];
+}): string {
+  const { stampCount, pendingCount, claimType, stamps } = params;
+  const totalSlots = STORE_INFO.loyaltyTotalStamps;
+  const shownCount = Math.min(totalSlots, stampCount);
+
+  const lines: string[] = [];
+  lines.push(`Halo ${STORE_INFO.brandName}! 🧸🍯`);
+  if (claimType === '8th_free') {
+    lines.push(
+      `Saya mau *KLAIM REWARD STAMP KE-8 (${STORE_INFO.loyaltyReward8})* dari Loyalty Card ya! 🎁`,
+    );
+  } else if (claimType === '4th_10pct') {
+    lines.push(
+      `Saya mau *KLAIM REWARD STAMP KE-4 (${STORE_INFO.loyaltyReward4})* dari Loyalty Card ya! 🌷`,
+    );
+  } else {
+    lines.push(
+      'Saya mau *verifikasi / klaim progres Loyalty Card* saya ke admin ya! ✨',
+    );
+  }
+
+  lines.push('');
+  lines.push(`Progres Stamp: ${shownCount}/${totalSlots} stamp`);
+  if (pendingCount > 0) {
+    lines.push(`Menunggu verifikasi admin: ${pendingCount} stamp`);
+  }
+
+  if (stamps.length > 0) {
+    lines.push('');
+    lines.push('--- RIWAYAT STAMP ---');
+    stamps.slice(0, totalSlots).forEach((s, idx) => {
+      const dateStr = new Date(s.createdAt).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+      const statusLabel = s.status === 'verified' ? 'Terverifikasi' : 'Pending';
+      lines.push(
+        `${idx + 1}. ${formatRupiahFromK(s.totalK)} · ${s.itemsSummary} (${statusLabel}, ${dateStr})`,
+      );
+    });
+  }
+
+  lines.push('');
+  lines.push('Mohon dibantu cek & konfirmasi ya Kak, terima kasih! 💗');
+
+  const encoded = encodeURIComponent(lines.join('\n'));
+  return `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encoded}`;
+}

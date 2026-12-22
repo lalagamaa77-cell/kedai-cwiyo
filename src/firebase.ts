@@ -20,15 +20,24 @@ import {
   getFirestore,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import type { FlashSaleItem, Product, ProductCategory, Voucher } from './data';
+import type {
+  FlashSaleItem,
+  Product,
+  ProductCategory,
+  Testimonial,
+  TestimonialComment,
+  Voucher,
+} from './data';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -810,6 +819,183 @@ export async function removeAuthorizedAdminUid(targetUid: string): Promise<void>
   const path = `admins/${safeUid}`;
   try {
     await deleteDoc(doc(db, 'admins', safeUid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function timestampToIso(value: unknown): string {
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  if (
+    value &&
+    typeof value === 'object' &&
+    'toDate' in value &&
+    typeof (value as { toDate: () => Date }).toDate === 'function'
+  ) {
+    return (value as { toDate: () => Date }).toDate().toISOString();
+  }
+  return new Date().toISOString();
+}
+
+export function subscribeTestimonials(
+  onData: (items: Testimonial[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const q = query(
+    collection(db, 'testimonials'),
+    orderBy('createdAt', 'desc'),
+    limit(60),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            authorName: String(data.authorName ?? 'Pembeli Cwiyo'),
+            productName:
+              typeof data.productName === 'string' && data.productName.trim()
+                ? data.productName
+                : undefined,
+            rating: Math.min(5, Math.max(1, Number(data.rating ?? 5))),
+            message: String(data.message ?? ''),
+            displayDate:
+              typeof data.displayDate === 'string' &&
+              /^\d{4}-\d{2}-\d{2}$/.test(data.displayDate)
+                ? data.displayDate
+                : undefined,
+            createdAt: timestampToIso(data.createdAt),
+          };
+        }),
+      );
+    },
+    (error) => {
+      console.warn('Testimonials snapshot error:', error.message);
+      onError?.(error);
+    },
+  );
+}
+
+export async function addTestimonial(input: {
+  authorName: string;
+  productName?: string;
+  rating: number;
+  message: string;
+  displayDate?: string;
+}): Promise<string> {
+  const authorName = input.authorName.trim().slice(0, 40);
+  const message = input.message.trim().slice(0, 400);
+  const productName = input.productName?.trim().slice(0, 50);
+  const rating = Math.min(5, Math.max(1, Math.round(Number(input.rating) || 5)));
+  const displayDate = input.displayDate?.trim();
+
+  if (!authorName) throw new Error('Nama wajib diisi.');
+  if (message.length < 2) throw new Error('Isi testimoni minimal 2 karakter.');
+
+  const safeId = `t-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `testimonials/${safeId}`;
+  const payload: Record<string, unknown> = {
+    authorName,
+    rating,
+    message,
+    createdAt: serverTimestamp(),
+  };
+  if (productName) payload.productName = productName;
+  if (displayDate && /^\d{4}-\d{2}-\d{2}$/.test(displayDate)) {
+    payload.displayDate = displayDate;
+  }
+
+  try {
+    await setDoc(doc(db, 'testimonials', safeId), payload);
+    return safeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTestimonial(testimonialId: string): Promise<void> {
+  const safeId = sanitizeExistingDocId(testimonialId);
+  const path = `testimonials/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'testimonials', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeTestimonialComments(
+  testimonialId: string,
+  onData: (items: TestimonialComment[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const safeTid = sanitizeExistingDocId(testimonialId);
+  const q = query(
+    collection(db, 'testimonials', safeTid, 'comments'),
+    orderBy('createdAt', 'asc'),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            authorName: String(data.authorName ?? 'Pengunjung'),
+            isAdmin: Boolean(data.isAdmin),
+            message: String(data.message ?? ''),
+            createdAt: timestampToIso(data.createdAt),
+          };
+        }),
+      );
+    },
+    (error) => {
+      console.warn('Comments snapshot error:', error.message);
+      onError?.(error);
+    },
+  );
+}
+
+export async function addTestimonialComment(input: {
+  testimonialId: string;
+  authorName: string;
+  message: string;
+  isAdmin: boolean;
+}): Promise<string> {
+  const safeTid = sanitizeExistingDocId(input.testimonialId);
+  const authorName = input.authorName.trim().slice(0, 40);
+  const message = input.message.trim().slice(0, 300);
+
+  if (!authorName) throw new Error('Nama wajib diisi.');
+  if (!message) throw new Error('Komentar tidak boleh kosong.');
+
+  const safeCid = `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `testimonials/${safeTid}/comments/${safeCid}`;
+  try {
+    await setDoc(doc(db, 'testimonials', safeTid, 'comments', safeCid), {
+      authorName,
+      isAdmin: Boolean(input.isAdmin),
+      message,
+      createdAt: serverTimestamp(),
+    });
+    return safeCid;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteTestimonialComment(
+  testimonialId: string,
+  commentId: string,
+): Promise<void> {
+  const safeTid = sanitizeExistingDocId(testimonialId);
+  const safeCid = sanitizeExistingDocId(commentId);
+  const path = `testimonials/${safeTid}/comments/${safeCid}`;
+  try {
+    await deleteDoc(doc(db, 'testimonials', safeTid, 'comments', safeCid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

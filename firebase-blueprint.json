@@ -76,6 +76,32 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "createdBy", "createdAt"]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Testimoni pelanggan Kedai Cwiyo yang tersimpan permanen di Firestore.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "productName": { "type": "string", "maxLength": 50 },
+        "rating": { "type": "number" },
+        "message": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "displayDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "rating", "message", "createdAt"]
+    },
+    "TestimonialComment": {
+      "title": "TestimonialComment",
+      "description": "Komentar / balasan pada sebuah testimoni Kedai Cwiyo.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isAdmin": { "type": "boolean" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorName", "isAdmin", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -94,6 +120,14 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Registry UID admin. Dibaca oleh pemilik UID atau owner utama, hanya dikelola owner utama."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Testimoni pelanggan permanen. Dibaca dan dikirim publik dengan validasi ketat, hanya dihapus oleh admin."
+    },
+    "/testimonials/{testimonialId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/TestimonialComment" },
+      "description": "Komentar balasan pada testimoni. Flag isAdmin hanya boleh true jika dikirim oleh admin."
     }
   }
 }

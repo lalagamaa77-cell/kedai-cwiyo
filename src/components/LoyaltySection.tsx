@@ -1,7 +1,8 @@
 import React from 'react';
-import { Clock, Gift, Sparkles, Trash2 } from 'lucide-react';
+import { Clock, Gift, MessageCircle, Sparkles, Trash2 } from 'lucide-react';
 import { STORE_INFO } from '../data';
 import {
+  buildWhatsAppLoyaltyClaimUrl,
   formatRupiahFromK,
   type LoyaltyState,
   type StampRecord,
@@ -184,48 +185,105 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
           })}
         </div>
 
-        {/* Reward milestones summary */}
+        {/* Reward milestones summary with direct WhatsApp Claim */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="rounded-2xl bg-[#fff7c7] border-2 border-[#ebd065] p-3.5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-xl shrink-0 shadow-sm">
-              🌷
+          <div className="rounded-2xl bg-[#fff7c7] border-2 border-[#ebd065] p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-xl shrink-0 shadow-sm">
+                🌷
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-bold text-[#2c2454]">
+                  Stamp ke-4: {STORE_INFO.loyaltyReward4}
+                </p>
+                <p className="text-xs text-[#664f19]">
+                  {displayCount >= 4
+                    ? 'Sudah bisa diklaim via WhatsApp!'
+                    : `Butuh ${4 - displayCount} stamp lagi.`}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-display text-sm font-bold text-[#2c2454]">
-                Stamp ke-4: {STORE_INFO.loyaltyReward4}
-              </p>
-              <p className="text-xs text-[#664f19]">
-                Tulis klaim di pesan WA untuk dicek admin.
-              </p>
-            </div>
+            <a
+              href={buildWhatsAppLoyaltyClaimUrl({
+                stampCount: totalCount,
+                pendingCount,
+                claimType: '4th_10pct',
+                stamps: loyalty.stamps,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-3 rounded-full bg-[#25d366] hover:bg-[#1fbd5a] text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 shadow-sm transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Klaim</span>
+            </a>
           </div>
 
-          <div className="rounded-2xl bg-[#ffeaf4] border-2 border-[#f7bfd6] p-3.5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-xl shrink-0 shadow-sm">
-              <Gift className="w-5 h-5 text-[#c4366b]" />
+          <div className="rounded-2xl bg-[#ffeaf4] border-2 border-[#f7bfd6] p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-xl shrink-0 shadow-sm">
+                <Gift className="w-5 h-5 text-[#c4366b]" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-bold text-[#2c2454]">
+                  Stamp ke-8: {STORE_INFO.loyaltyReward8}
+                </p>
+                <p className="text-xs text-[#6d3d54]">
+                  {displayCount >= 8
+                    ? 'Sudah bisa diklaim via WhatsApp!'
+                    : `Butuh ${8 - displayCount} stamp lagi.`}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-display text-sm font-bold text-[#2c2454]">
-                Stamp ke-8: {STORE_INFO.loyaltyReward8}
-              </p>
-              <p className="text-xs text-[#6d3d54]">
-                Gratis 1 app pilihan setelah diverifikasi admin.
-              </p>
-            </div>
+            <a
+              href={buildWhatsAppLoyaltyClaimUrl({
+                stampCount: totalCount,
+                pendingCount,
+                claimType: '8th_free',
+                stamps: loyalty.stamps,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[36px] px-3 rounded-full bg-[#25d366] hover:bg-[#1fbd5a] text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 shadow-sm transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Klaim</span>
+            </a>
           </div>
         </div>
 
         <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-[#665c96] font-semibold">
-            Progres tersimpan di perangkat ini (localStorage) 🧸
+            Progres tersimpan di perangkat ini · Klaim diverifikasi admin via WA 🧸
           </p>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('catalog')}
-            className="min-h-[42px] px-5 rounded-full bg-[#ffe055] hover:bg-[#ffd62b] border-2 border-[#7a4c1d]/30 text-[#2c2454] text-xs sm:text-sm font-extrabold shadow-[0_3px_0_rgba(122,76,29,0.2)] transition-colors"
-          >
-            Belanja & kumpulkan stamp 🍯
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={buildWhatsAppLoyaltyClaimUrl({
+                stampCount: totalCount,
+                pendingCount,
+                claimType:
+                  displayCount >= 8
+                    ? '8th_free'
+                    : displayCount >= 4
+                      ? '4th_10pct'
+                      : 'verify',
+                stamps: loyalty.stamps,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[42px] px-5 rounded-full bg-[#25d366] hover:bg-[#1fbd5a] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_3px_0_rgba(21,128,61,0.28)] transition-colors"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Klaim / Verifikasi via WA</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('catalog')}
+              className="min-h-[42px] px-5 rounded-full bg-[#ffe055] hover:bg-[#ffd62b] border-2 border-[#7a4c1d]/30 text-[#2c2454] text-xs sm:text-sm font-extrabold shadow-[0_3px_0_rgba(122,76,29,0.2)] transition-colors"
+            >
+              Belanja & kumpulkan 🍯
+            </button>
+          </div>
         </div>
       </div>
 

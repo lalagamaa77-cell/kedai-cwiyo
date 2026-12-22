@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Info,
   MessageCircle,
+  MessageSquareHeart,
   ShoppingBag,
   Tag,
   Ticket,
@@ -13,7 +14,7 @@ import { STORE_INFO } from '../data';
 import { CwiyoAvatarMascot, CwiyoBannerArt } from './CwiyoArt';
 import { HoneyBearIcon } from './HoneyBear';
 
-export type ActiveTab = 'catalog' | 'voucher' | 'flashsale' | 'loyalty';
+export type ActiveTab = 'catalog' | 'voucher' | 'flashsale' | 'loyalty' | 'testi';
 
 const CWIYO_BANNER_URL =
   '/assets/aistudio/6599eb49-7a2f-4d9d-bc7d-fe5b4b28c27e_4b4a87d1.jpeg';
@@ -42,26 +43,41 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
   const [bannerError, setBannerError] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
 
-  const tabs: Array<{ id: ActiveTab; label: string; icon: React.ReactNode }> = [
+  const tabs: Array<{
+    id: ActiveTab;
+    label: string;
+    shortLabel: string;
+    icon: React.ReactNode;
+  }> = [
     {
       id: 'catalog',
       label: 'Catalog',
+      shortLabel: 'Catalog',
       icon: <Tag className="w-4 h-4 shrink-0" />,
     },
     {
       id: 'voucher',
       label: 'Voucher',
+      shortLabel: 'Voucher',
       icon: <Ticket className="w-4 h-4 shrink-0" />,
     },
     {
       id: 'flashsale',
       label: 'Flash Sale',
+      shortLabel: 'Flash',
       icon: <Zap className="w-4 h-4 shrink-0" />,
     },
     {
       id: 'loyalty',
       label: 'Loyalty Card',
+      shortLabel: 'Loyalty',
       icon: <Award className="w-4 h-4 shrink-0" />,
+    },
+    {
+      id: 'testi',
+      label: 'Testi',
+      shortLabel: 'Testi',
+      icon: <MessageSquareHeart className="w-4 h-4 shrink-0" />,
     },
   ];
 
@@ -220,7 +236,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
           aria-label="Menu Kedai Cwiyo"
           className="border-t border-[#e5ecfb] bg-[#fbfaff] px-1 sm:px-4"
         >
-          <div className="grid grid-cols-4">
+          <div className="grid grid-cols-5">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -228,7 +244,7 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => onChangeTab(tab.id)}
-                  className={`relative min-h-[48px] px-1.5 sm:px-4 flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 text-[11px] sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a78bfa] ${
+                  className={`relative min-h-[48px] px-1 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 text-[10px] sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a78bfa] ${
                     isActive
                       ? 'text-[#2c2454] bg-[#fff4fa]/80'
                       : 'text-[#62598a] hover:text-[#2c2454] hover:bg-[#f2f6ff]'
@@ -242,10 +258,11 @@ export const ProfileHeader: React.FC<ProfileHeaderProps> = ({
                   >
                     {tab.icon}
                   </span>
-                  <span className="truncate">{tab.label}</span>
+                  <span className="sm:hidden truncate">{tab.shortLabel}</span>
+                  <span className="hidden sm:inline truncate">{tab.label}</span>
                   {isActive && (
                     <span
-                      className="absolute bottom-0 left-3 right-3 sm:left-6 sm:right-6 h-1 rounded-t-full bg-gradient-to-r from-[#6bb9f0] via-[#a78bfa] to-[#f25f92]"
+                      className="absolute bottom-0 left-2 right-2 sm:left-5 sm:right-5 h-1 rounded-t-full bg-gradient-to-r from-[#6bb9f0] via-[#a78bfa] to-[#f25f92]"
                       aria-hidden="true"
                     />
                   )}

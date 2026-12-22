@@ -13,6 +13,7 @@ import {
 } from './data';
 import {
   auth,
+  checkIsAuthorizedAdmin,
   fetchPublicFlashSales,
   fetchPublicProducts,
   fetchPublicVouchers,
@@ -38,6 +39,9 @@ import { FlashSaleSection } from './components/FlashSaleSection';
 import { LoyaltySection } from './components/LoyaltySection';
 import { CartDrawer } from './components/CartDrawer';
 import { AdminModal } from './components/AdminModal';
+import { RulesCard } from './components/RulesCard';
+import { TestimonialSection } from './components/TestimonialSection';
+import { MusicWidget } from './components/MusicWidget';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
@@ -53,6 +57,7 @@ export default function App() {
   // Firebase auth state
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
 
   // Live storefront data (Firestore real-time synced with fallback to src/data.ts)
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
@@ -114,6 +119,24 @@ export default function App() {
       unsubSales();
     };
   }, []);
+
+  useEffect(() => {
+    if (!authReady || !currentUser) {
+      setIsAuthorizedAdmin(false);
+      return;
+    }
+    let active = true;
+    checkIsAuthorizedAdmin(currentUser)
+      .then((res) => {
+        if (active) setIsAuthorizedAdmin(res.isAdmin);
+      })
+      .catch(() => {
+        if (active) setIsAuthorizedAdmin(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, currentUser]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.cart, cartItems);
@@ -240,14 +263,17 @@ export default function App() {
       {/* Konten utama */}
       <main className="relative z-10 flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 pt-5 pb-8">
         {activeTab === 'catalog' && (
-          <CatalogSection
-            products={products}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            selectedCategory={selectedCategory}
-            onCategoryChange={setSelectedCategory}
-            onSelectProduct={setSelectedProduct}
-          />
+          <div className="space-y-6">
+            <CatalogSection
+              products={products}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              selectedCategory={selectedCategory}
+              onCategoryChange={setSelectedCategory}
+              onSelectProduct={setSelectedProduct}
+            />
+            <RulesCard />
+          </div>
         )}
 
         {activeTab === 'voucher' && (
@@ -272,6 +298,15 @@ export default function App() {
             loyalty={loyalty}
             onRemovePendingStamp={handleRemovePendingStamp}
             onNavigateTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'testi' && (
+          <TestimonialSection
+            products={products}
+            isAdmin={isAuthorizedAdmin}
+            adminDisplayName={currentUser?.displayName || 'Admin Cwiyo'}
+            onNotify={showToast}
           />
         )}
       </main>
@@ -323,6 +358,9 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Pemutar musik trending (Spotify mini-player) */}
+      <MusicWidget />
 
       {/* Tombol keranjang melayang */}
       <button
