@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Copy,
   Database,
   KeyRound,
   LogOut,
@@ -31,6 +32,7 @@ import {
   fetchAllFlashSalesForAdmin,
   fetchAllProductsForAdmin,
   fetchAllVouchersForAdmin,
+  isValidFirebaseUid,
   OWNER_ADMIN_EMAIL,
   registerAdminWithEmail,
   removeAuthorizedAdminUid,
@@ -42,6 +44,7 @@ import {
   signInAdminWithGoogle,
   signOutAdmin,
   slugifySafeId,
+  subscribeOwnAdminStatus,
   type AdminRecord,
   type StorefrontFlashSale,
   type StorefrontProduct,
@@ -183,6 +186,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   useEffect(() => {
     if (!isOpen || !authReady) return;
     let active = true;
+    let unsubRole: (() => void) | null = null;
     setErrorMsg(null);
     if (!user) {
       setIsAdmin(false);
@@ -195,6 +199,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         if (!active) return;
         setIsAdmin(res.isAdmin);
         setIsOwner(res.isOwner);
+        if (!res.isOwner) {
+          unsubRole = subscribeOwnAdminStatus(
+            user.uid,
+            (hasAdminDoc) => {
+              if (!active) return;
+              setIsAdmin((prev) => {
+                if (!prev && hasAdminDoc) {
+                  onNotify('Akses Admin aktif! Selamat datang 🎉');
+                }
+                return hasAdminDoc;
+              });
+            },
+            (err) => {
+              if (!active) return;
+              console.warn('Admin status listener warning:', err);
+            },
+          );
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -207,6 +229,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       });
     return () => {
       active = false;
+      unsubRole?.();
     };
   }, [isOpen, authReady, user]);
 
@@ -305,7 +328,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         msg.includes('invalid-credential') ||
         msg.includes('wrong-password')
       ) {
-        setErrorMsg('Email atau password tidak sesuai.');
+        setErrorMsg(
+          'Email atau password tidak sesuai. Pastikan akun sudah dibuat di Firebase Authentication atau gunakan tab "Daftar Akun Admin".',
+        );
+      } else if (msg.includes('user-not-found')) {
+        setErrorMsg(
+          'Akun belum terdaftar di Firebase Authentication. Pilih tab "Daftar Akun Admin" untuk membuat akun terlebih dahulu.',
+        );
+      } else if (msg.includes('email-already-in-use')) {
+        setErrorMsg(
+          'Email ini sudah terdaftar di Firebase Authentication. Silakan pindah ke tab "Masuk".',
+        );
+      } else if (msg.includes('weak-password')) {
+        setErrorMsg('Password terlalu lemah (minimal 6 karakter).');
+      } else if (msg.includes('unauthorized-domain')) {
+        setErrorMsg(
+          'Domain ini belum diizinkan di Firebase Console (Authentication → Settings → Authorized domains).',
+        );
       } else {
         setErrorMsg(msg);
       }
@@ -464,14 +503,21 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   const handleAddAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAdminUid.trim() || !newAdminName.trim()) {
+    const cleanedUid = newAdminUid.trim();
+    if (!cleanedUid || !newAdminName.trim()) {
       setErrorMsg('Isi UID Firebase dan Nama admin.');
+      return;
+    }
+    if (!isValidFirebaseUid(cleanedUid)) {
+      setErrorMsg(
+        'Format UID Firebase tidak valid. Salin UID persis (huruf besar/kecil harus sama, tanpa spasi).',
+      );
       return;
     }
     setLoading(true);
     setErrorMsg(null);
     try {
-      await addAuthorizedAdminUid(newAdminUid, newAdminName, newAdminEmail);
+      await addAuthorizedAdminUid(cleanedUid, newAdminName, newAdminEmail);
       onNotify(`Admin ${newAdminName} berhasil diizinkan!`);
       setNewAdminUid('');
       setNewAdminName('');
@@ -655,19 +701,74 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                 Akun <strong>{user.email}</strong> (UID di bawah) belum diberi
                 izin admin. Kirimkan UID ini ke pemilik utama (
                 <strong>{OWNER_ADMIN_EMAIL}</strong>) untuk ditambahkan di tab{' '}
-                <strong>Admin UID</strong>.
+                <strong>Admin UID</strong>, atau pastikan dokumen Firestore ada
+                persis di path berikut:
               </p>
-              <div className="p-2.5 rounded-xl bg-white border border-[#ebd065] font-mono text-xs font-bold text-[#2c2454] break-all select-all">
-                {user.uid}
+              <div className="space-y-1.5">
+                <div className="p-2.5 rounded-xl bg-white border border-[#ebd065] font-mono text-xs font-bold text-[#2c2454] break-all select-all">
+                  {user.uid}
+                </div>
+                <p className="text-[11px] text-[#6d5b20] font-mono break-all">
+                  Path Firestore: <strong>admins/{user.uid}</strong>
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={signOutAdmin}
-                className="min-h-[40px] px-5 rounded-full bg-[#e85d8f] text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Logout</span>
-              </button>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(user.uid);
+                      onNotify('UID berhasil disalin! 📋');
+                    } catch {
+                      setErrorMsg('Gagal menyalin otomatis, blok teks UID lalu salin manual.');
+                    }
+                  }}
+                  className="min-h-[40px] px-4 rounded-full bg-white hover:bg-[#faf5ff] border border-[#d6bdfb] text-[#4c3f7a] text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Salin UID</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!user) return;
+                    setErrorMsg(null);
+                    setCheckingRole(true);
+                    try {
+                      const res = await checkIsAuthorizedAdmin(user);
+                      setIsAdmin(res.isAdmin);
+                      setIsOwner(res.isOwner);
+                      if (res.isAdmin) {
+                        onNotify('Akses Admin aktif! Selamat datang 🎉');
+                      } else {
+                        setErrorMsg(
+                          `Dokumen admins/${user.uid} belum ditemukan di Firestore. Pastikan nama collection paling atas adalah "admins" dan huruf besar/kecil UID sama persis.`,
+                        );
+                      }
+                    } catch (err) {
+                      setErrorMsg(
+                        err instanceof Error
+                          ? err.message
+                          : 'Gagal memeriksa akses admin.',
+                      );
+                    } finally {
+                      setCheckingRole(false);
+                    }
+                  }}
+                  className="min-h-[40px] px-4 rounded-full bg-[#ffe055] hover:bg-[#ffd62b] border border-[#dfc14c] text-[#2c2454] text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Cek Ulang Akses</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={signOutAdmin}
+                  className="min-h-[40px] px-5 rounded-full bg-[#e85d8f] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Logout</span>
+                </button>
+              </div>
             </div>
           ) : (
             /* Authorized Admin Dashboard matching IMG_0029 */
@@ -1657,12 +1758,26 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         </div>
                         <button
                           type="button"
+                          disabled={loading}
                           onClick={async () => {
-                            await removeAuthorizedAdminUid(adm.uid);
-                            onNotify(`Admin ${adm.displayName} dihapus.`);
-                            await loadAdminData();
+                            setLoading(true);
+                            setErrorMsg(null);
+                            try {
+                              await removeAuthorizedAdminUid(adm.uid);
+                              onNotify(`Admin ${adm.displayName} dihapus.`);
+                              await loadAdminData();
+                            } catch (err) {
+                              setErrorMsg(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'Gagal menghapus UID admin.',
+                              );
+                            } finally {
+                              setLoading(false);
+                            }
                           }}
-                          className="min-w-[34px] min-h-[34px] rounded-xl bg-[#fff0f3] text-[#dc2626] flex items-center justify-center shrink-0"
+                          className="min-w-[34px] min-h-[34px] rounded-xl bg-[#fff0f3] text-[#dc2626] flex items-center justify-center shrink-0 disabled:opacity-50"
+                          aria-label={`Hapus admin ${adm.displayName}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

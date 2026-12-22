@@ -113,6 +113,20 @@ export function slugifySafeId(raw: string): string {
   return cleaned || `item-${Date.now()}`;
 }
 
+export function sanitizeFirebaseUid(raw: string): string {
+  return raw.trim();
+}
+
+export function isValidFirebaseUid(uid: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,128}$/.test(uid.trim());
+}
+
+export function sanitizeExistingDocId(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^[a-zA-Z0-9_-]{1,128}$/.test(trimmed)) return trimmed;
+  return slugifySafeId(trimmed);
+}
+
 export async function signInAdminWithGoogle(): Promise<User> {
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
@@ -152,14 +166,34 @@ export async function checkIsAuthorizedAdmin(user: User | null): Promise<{
     (user.email ?? '').toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase();
   if (isOwner) return { isAdmin: true, isOwner: true };
 
-  if (!user.emailVerified) return { isAdmin: false, isOwner: false };
-
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
     return { isAdmin: snap.exists(), isOwner: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, `admins/${user.uid}`);
   }
+}
+
+export function subscribeOwnAdminStatus(
+  uid: string,
+  onStatus: (isAdmin: boolean) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const safeUid = sanitizeFirebaseUid(uid);
+  if (!isValidFirebaseUid(safeUid)) {
+    onStatus(false);
+    return () => {};
+  }
+  const ref = doc(db, 'admins', safeUid);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      onStatus(snap.exists());
+    },
+    (error) => {
+      onError?.(error);
+    },
+  );
 }
 
 export interface StorefrontProduct extends Product {
@@ -240,7 +274,9 @@ export async function saveProductToFirestore(
 ): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Silakan login sebagai admin terlebih dahulu.');
-  const safeId = slugifySafeId(product.id || product.name);
+  const safeId = isNew
+    ? slugifySafeId(product.id || product.name)
+    : sanitizeExistingDocId(product.id || product.name);
   const path = `products/${safeId}`;
 
   const cleanVariants = product.variants.slice(0, 25).map((v, i) => ({
@@ -427,7 +463,7 @@ export function subscribePublicFlashSales(
 }
 
 export async function deleteProductFromFirestore(productId: string): Promise<void> {
-  const safeId = slugifySafeId(productId);
+  const safeId = sanitizeExistingDocId(productId);
   const path = `products/${safeId}`;
   try {
     await deleteDoc(doc(db, 'products', safeId));
@@ -503,7 +539,9 @@ export async function saveVoucherToFirestore(
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '')
     .slice(0, 24);
-  const safeId = slugifySafeId(voucher.id || cleanCode);
+  const safeId = isNew
+    ? slugifySafeId(voucher.id || cleanCode)
+    : sanitizeExistingDocId(voucher.id || cleanCode);
   const path = `vouchers/${safeId}`;
 
   const payload: Record<string, unknown> = {
@@ -548,7 +586,7 @@ export async function saveVoucherToFirestore(
 }
 
 export async function deleteVoucherFromFirestore(voucherId: string): Promise<void> {
-  const safeId = slugifySafeId(voucherId);
+  const safeId = sanitizeExistingDocId(voucherId);
   const path = `vouchers/${safeId}`;
   try {
     await deleteDoc(doc(db, 'vouchers', safeId));
@@ -617,7 +655,9 @@ export async function saveFlashSaleToFirestore(
 ): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Silakan login sebagai admin terlebih dahulu.');
-  const safeId = slugifySafeId(sale.id || `fs-${sale.productId}-${Date.now()}`);
+  const safeId = isNew
+    ? slugifySafeId(sale.id || `fs-${sale.productId}-${Date.now()}`)
+    : sanitizeExistingDocId(sale.id || `fs-${sale.productId}-${Date.now()}`);
   const path = `flash_sales/${safeId}`;
 
   const payload: Record<string, unknown> = {
@@ -654,7 +694,7 @@ export async function saveFlashSaleToFirestore(
 }
 
 export async function deleteFlashSaleFromFirestore(saleId: string): Promise<void> {
-  const safeId = slugifySafeId(saleId);
+  const safeId = sanitizeExistingDocId(saleId);
   const path = `flash_sales/${safeId}`;
   try {
     await deleteDoc(doc(db, 'flash_sales', safeId));
@@ -722,10 +762,11 @@ export async function fetchAdminsList(): Promise<AdminRecord[]> {
     const snap = await getDocs(query(collection(db, path), limit(25)));
     return snap.docs.map((d) => {
       const data = d.data();
+      const email = typeof data.email === 'string' ? data.email : undefined;
       return {
         uid: d.id,
-        displayName: String(data.displayName ?? ''),
-        email: typeof data.email === 'string' ? data.email : undefined,
+        displayName: String(data.displayName || email || d.id),
+        email,
       };
     });
   } catch (error) {
@@ -740,7 +781,12 @@ export async function addAuthorizedAdminUid(
 ): Promise<void> {
   const creatorUid = auth.currentUser?.uid;
   if (!creatorUid) throw new Error('Login owner diperlukan.');
-  const safeUid = slugifySafeId(targetUid);
+  const safeUid = sanitizeFirebaseUid(targetUid);
+  if (!isValidFirebaseUid(safeUid)) {
+    throw new Error(
+      'Format UID Firebase tidak valid (hanya huruf, angka, _ atau -, tanpa spasi).',
+    );
+  }
   const path = `admins/${safeUid}`;
   const payload: Record<string, unknown> = {
     uid: safeUid,
@@ -757,7 +803,10 @@ export async function addAuthorizedAdminUid(
 }
 
 export async function removeAuthorizedAdminUid(targetUid: string): Promise<void> {
-  const safeUid = slugifySafeId(targetUid);
+  const safeUid = sanitizeFirebaseUid(targetUid);
+  if (!isValidFirebaseUid(safeUid)) {
+    throw new Error('Format UID Firebase tidak valid.');
+  }
   const path = `admins/${safeUid}`;
   try {
     await deleteDoc(doc(db, 'admins', safeUid));
