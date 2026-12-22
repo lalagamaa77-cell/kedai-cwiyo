@@ -150,7 +150,12 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                 <div>
                   {/* Top row: Icon + clean category metadata */}
                   <div className="flex items-start justify-between gap-2 mb-2.5">
-                    <AppIcon productId={product.id} size="md" />
+                    <AppIcon
+                      productId={product.id}
+                      productName={product.name}
+                      imageUrl={product.imageUrl}
+                      size="md"
+                    />
                     <div className="text-right min-w-0">
                       <span className="block text-[11px] font-bold text-[#665c96] truncate">
                         {product.category}

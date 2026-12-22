@@ -42,6 +42,8 @@ export interface Product {
   subtitle?: string;
   /** Tampil sebagai label singkat pada kartu jika ingin highlight */
   badge?: string;
+  /** Opsional URL foto/logo produk (https:// atau /assets/...) */
+  imageUrl?: string;
   variants: ProductVariant[];
 }
 
@@ -132,6 +134,21 @@ export interface TestimonialComment {
   isAdmin: boolean;
   message: string;
   createdAt: string;
+}
+
+export interface LoyaltyHistoryEntry {
+  date: string;
+  note: string;
+  delta: number;
+}
+
+export interface CloudLoyaltyCard {
+  phone: string;
+  customerName?: string;
+  stampCount: number;
+  lastNote?: string;
+  history: LoyaltyHistoryEntry[];
+  updatedAt: string;
 }
 
 export const CATEGORIES: ProductCategory[] = [

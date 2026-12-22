@@ -1,9 +1,24 @@
-import React from 'react';
-import { Clock, Gift, MessageCircle, Sparkles, Trash2 } from 'lucide-react';
-import { STORE_INFO } from '../data';
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  Gift,
+  MessageCircle,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { STORE_INFO, type CloudLoyaltyCard } from '../data';
+import { subscribeLoyaltyCardByPhone } from '../firebase';
 import {
   buildWhatsAppLoyaltyClaimUrl,
   formatRupiahFromK,
+  formatWhatsAppDisplay,
+  isValidWhatsAppPhone,
+  normalizeWhatsAppPhone,
+  readStorage,
+  writeStorage,
   type LoyaltyState,
   type StampRecord,
 } from '../utils';
@@ -28,17 +43,116 @@ const STAMP_LABELS_EMPTY = [
   'Free 1 App',
 ];
 
+const SAVED_PHONE_KEY = 'cwiyo_loyalty_phone_v1';
+
 export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
   loyalty,
   onRemovePendingStamp,
   onNavigateTab,
 }) => {
   const totalSlots = STORE_INFO.loyaltyTotalStamps;
-  const stamps = loyalty.stamps.slice(0, totalSlots);
-  const pendingCount = loyalty.stamps.filter((s) => s.status === 'pending').length;
-  const totalCount = loyalty.stamps.length;
+
+  const [phoneInput, setPhoneInput] = useState<string>(() =>
+    readStorage<string>(SAVED_PHONE_KEY, ''),
+  );
+  const [activePhone, setActivePhone] = useState<string>(() =>
+    normalizeWhatsAppPhone(readStorage<string>(SAVED_PHONE_KEY, '')),
+  );
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [checking, setChecking] = useState<boolean>(false);
+  const [cloudCard, setCloudCard] = useState<CloudLoyaltyCard | null>(null);
+  const [lookupDone, setLookupDone] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!activePhone || !isValidWhatsAppPhone(activePhone)) {
+      setCloudCard(null);
+      setLookupDone(false);
+      setChecking(false);
+      return;
+    }
+    setChecking(true);
+    setLookupDone(false);
+    const unsub = subscribeLoyaltyCardByPhone(
+      activePhone,
+      (card) => {
+        setCloudCard(card);
+        setChecking(false);
+        setLookupDone(true);
+      },
+      () => {
+        setCloudCard(null);
+        setChecking(false);
+        setLookupDone(true);
+      },
+    );
+    return () => unsub();
+  }, [activePhone]);
+
+  const handleCheckPhone = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPhoneError(null);
+    const normalized = normalizeWhatsAppPhone(phoneInput);
+    if (!isValidWhatsAppPhone(normalized)) {
+      setPhoneError(
+        'Masukkan nomor WhatsApp yang valid (contoh: 081234567890).',
+      );
+      return;
+    }
+    writeStorage(SAVED_PHONE_KEY, normalized);
+    setActivePhone(normalized);
+  };
+
+  const handleClearPhone = () => {
+    setPhoneInput('');
+    setActivePhone('');
+    setCloudCard(null);
+    setLookupDone(false);
+    setPhoneError(null);
+    writeStorage(SAVED_PHONE_KEY, '');
+  };
+
+  // Use live Firestore admin-verified card when customer checked their WA number & found it;
+  // otherwise gracefully display local device stamps.
+  const isCloudMode = Boolean(activePhone && cloudCard);
+  const localStamps = loyalty.stamps.slice(0, totalSlots);
+  const pendingCount = isCloudMode
+    ? 0
+    : loyalty.stamps.filter((s) => s.status === 'pending').length;
+  const totalCount = isCloudMode ? cloudCard!.stampCount : loyalty.stamps.length;
   const displayCount = Math.min(totalSlots, totalCount);
   const progressPct = Math.round((displayCount / totalSlots) * 100);
+
+  const buildClaimUrl = (claimType: 'verify' | '4th_10pct' | '8th_free') => {
+    if (isCloudMode && cloudCard) {
+      const syntheticStamps: StampRecord[] = cloudCard.history
+        .filter((h) => h.delta > 0)
+        .slice(0, totalSlots)
+        .map((h, i) => ({
+          id: `cloud-${i}`,
+          createdAt: h.date,
+          totalK: STORE_INFO.loyaltyMinPurchaseK,
+          itemsSummary: h.note,
+          status: 'verified',
+        }));
+      const baseUrl = buildWhatsAppLoyaltyClaimUrl({
+        stampCount: cloudCard.stampCount,
+        pendingCount: 0,
+        claimType,
+        stamps: syntheticStamps,
+      });
+      const extraText = encodeURIComponent(
+        `\nNomor WA Loyalty: ${formatWhatsAppDisplay(cloudCard.phone)}` +
+          (cloudCard.customerName ? ` (${cloudCard.customerName})` : ''),
+      );
+      return `${baseUrl}${extraText}`;
+    }
+    return buildWhatsAppLoyaltyClaimUrl({
+      stampCount: totalCount,
+      pendingCount,
+      claimType,
+      stamps: loyalty.stamps,
+    });
+  };
 
   return (
     <section aria-label="Loyalty Card" className="space-y-5">
@@ -57,17 +171,109 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
             <strong className="text-[#2c2454]">
               {formatRupiahFromK(STORE_INFO.loyaltyMinPurchaseK)}
             </strong>{' '}
-            per order untuk dapat 1 stamp. Reward{' '}
-            <strong className="text-[#c4366b]">
-              tidak memotong harga otomatis
-            </strong>{' '}
-            — klaim tertulis di pesan WhatsApp untuk diverifikasi admin.
+            per order untuk dapat 1 stamp. Masukkan nomor WhatsApp-mu di bawah
+            untuk cek stamp resmi dari admin secara <em>real-time</em>!
           </p>
         </div>
 
         <div className="shrink-0 cwiyo-float hidden sm:block">
           <HoneyBearIcon className="w-20 h-20 drop-shadow-sm" />
         </div>
+      </div>
+
+      {/* WA Lookup Card */}
+      <div className="rounded-[24px] bg-white/95 border-2 border-[#f0d677] shadow-[0_6px_18px_rgba(145,112,26,0.12)] p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-base font-bold text-[#2c2454]">
+              Cek Stamp Pakai Nomor WhatsApp 📱
+            </h3>
+            <p className="text-xs text-[#665c96]">
+              Stamp yang ditambahkan admin tersimpan permanen per nomor WA.
+            </p>
+          </div>
+          {activePhone && (
+            <button
+              type="button"
+              onClick={handleClearPhone}
+              className="min-h-[34px] px-3 rounded-full bg-[#f5efff] hover:bg-[#e9dfff] text-[#5b3fa6] text-xs font-bold inline-flex items-center gap-1 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Ganti WA</span>
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleCheckPhone} className="flex gap-2">
+          <input
+            type="tel"
+            value={phoneInput}
+            onChange={(e) => setPhoneInput(e.target.value)}
+            placeholder="Contoh: 081234567890"
+            className="flex-1 min-w-0 min-h-[44px] px-4 rounded-2xl bg-[#fffef5] border-2 border-[#ebd065] text-sm font-bold text-[#2c2454] placeholder:text-[#9c8c5e] focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
+            inputMode="tel"
+            aria-label="Nomor WhatsApp untuk cek stamp"
+          />
+          <button
+            type="submit"
+            disabled={checking}
+            className="min-h-[44px] px-4 sm:px-5 rounded-2xl bg-gradient-to-r from-[#ff4d9e] to-[#8d5cf6] hover:brightness-95 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-60"
+          >
+            <Search className="w-4 h-4" />
+            <span>{checking ? 'Cek...' : 'Cek Stamp'}</span>
+          </button>
+        </form>
+
+        {phoneError && (
+          <p className="text-xs font-bold text-[#a32555]">{phoneError}</p>
+        )}
+
+        {activePhone && lookupDone && !checking && !cloudCard && (
+          <div className="rounded-2xl bg-[#fff8dc] border border-[#ebd065] p-3 text-xs text-[#664f19] flex flex-wrap items-center justify-between gap-2">
+            <span>
+              Nomor{' '}
+              <strong className="font-mono">
+                {formatWhatsAppDisplay(activePhone)}
+              </strong>{' '}
+              belum punya stamp dari admin. Kirim bukti order min. Rp15.000 ke
+              WA ya!
+            </span>
+            <a
+              href={buildWhatsAppLoyaltyClaimUrl({
+                stampCount: 0,
+                pendingCount: 0,
+                claimType: 'verify',
+                stamps: [],
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#15803d] font-extrabold hover:underline inline-flex items-center gap-1 shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Hubungi Admin</span>
+            </a>
+          </div>
+        )}
+
+        {isCloudMode && cloudCard && (
+          <div className="rounded-2xl bg-[#ecfdf5] border border-[#86efac] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#14532d]">
+            <div className="flex items-center gap-2 font-bold">
+              <CheckCircle2 className="w-4 h-4 text-[#15803d] shrink-0" />
+              <span>
+                Data Resmi Admin ·{' '}
+                {cloudCard.customerName ? `${cloudCard.customerName} · ` : ''}
+                <span className="font-mono">
+                  {formatWhatsAppDisplay(cloudCard.phone)}
+                </span>
+              </span>
+            </div>
+            {cloudCard.lastNote && (
+              <span className="text-[11px] font-semibold text-[#166534]">
+                Catatan: {cloudCard.lastNote}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Main Stamp Card in sunny honey-yellow + pastel purple vibe */}
@@ -79,7 +285,9 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
             </div>
             <div>
               <p className="text-xs font-bold text-[#7c5c17]">
-                Progres Stamp-mu ✨
+                {isCloudMode
+                  ? 'Stamp Terverifikasi Admin ✨'
+                  : 'Progres Stamp-mu ✨'}
               </p>
               <p className="font-display text-2xl sm:text-3xl font-bold text-[#2c2454] tabular-nums">
                 {displayCount} / {totalSlots}{' '}
@@ -90,7 +298,15 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
             </div>
           </div>
 
-          {pendingCount > 0 ? (
+          {isCloudMode ? (
+            <div className="px-3.5 py-1.5 rounded-full bg-[#dcfce7] border border-[#86efac] text-xs font-extrabold text-[#15803d]">
+              {displayCount >= 8
+                ? '🎁 Siap Klaim Free 1 App!'
+                : displayCount >= 4
+                  ? '🌷 Siap Klaim Diskon 10%!'
+                  : '✅ Terhubung ke WA'}
+            </div>
+          ) : pendingCount > 0 ? (
             <div className="px-3.5 py-1.5 rounded-full bg-[#fff2a6] border-2 border-[#e0b22c] text-xs font-extrabold text-[#6b4608] tabular-nums">
               ⏳ {pendingCount} menunggu verifikasi admin
             </div>
@@ -113,14 +329,18 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
         <div className="grid grid-cols-4 gap-2.5 sm:gap-4">
           {Array.from({ length: totalSlots }, (_, idx) => {
             const slotNumber = idx + 1;
-            const record: StampRecord | undefined = stamps[idx];
+            const localRecord: StampRecord | undefined = localStamps[idx];
             const isReward4 = slotNumber === 4;
             const isReward8 = slotNumber === 8;
             const emoji = STAMP_EMOJIS[idx] ?? '🌼';
 
-            const state: 'verified' | 'pending' | 'empty' = record
-              ? record.status
-              : 'empty';
+            const state: 'verified' | 'pending' | 'empty' = isCloudMode
+              ? slotNumber <= displayCount
+                ? 'verified'
+                : 'empty'
+              : localRecord
+                ? localRecord.status
+                : 'empty';
 
             return (
               <div
@@ -204,12 +424,7 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
               </div>
             </div>
             <a
-              href={buildWhatsAppLoyaltyClaimUrl({
-                stampCount: totalCount,
-                pendingCount,
-                claimType: '4th_10pct',
-                stamps: loyalty.stamps,
-              })}
+              href={buildClaimUrl('4th_10pct')}
               target="_blank"
               rel="noopener noreferrer"
               className="min-h-[36px] px-3 rounded-full bg-[#25d366] hover:bg-[#1fbd5a] text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 shadow-sm transition-colors"
@@ -236,12 +451,7 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
               </div>
             </div>
             <a
-              href={buildWhatsAppLoyaltyClaimUrl({
-                stampCount: totalCount,
-                pendingCount,
-                claimType: '8th_free',
-                stamps: loyalty.stamps,
-              })}
+              href={buildClaimUrl('8th_free')}
               target="_blank"
               rel="noopener noreferrer"
               className="min-h-[36px] px-3 rounded-full bg-[#25d366] hover:bg-[#1fbd5a] text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 shadow-sm transition-colors"
@@ -254,21 +464,19 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
 
         <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-[#665c96] font-semibold">
-            Progres tersimpan di perangkat ini · Klaim diverifikasi admin via WA 🧸
+            {isCloudMode
+              ? 'Disinkronkan langsung dari data Admin Kedai Cwiyo 🍯'
+              : 'Cek nomor WA di atas untuk lihat stamp resmi dari admin 🧸'}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <a
-              href={buildWhatsAppLoyaltyClaimUrl({
-                stampCount: totalCount,
-                pendingCount,
-                claimType:
-                  displayCount >= 8
-                    ? '8th_free'
-                    : displayCount >= 4
-                      ? '4th_10pct'
-                      : 'verify',
-                stamps: loyalty.stamps,
-              })}
+              href={buildClaimUrl(
+                displayCount >= 8
+                  ? '8th_free'
+                  : displayCount >= 4
+                    ? '4th_10pct'
+                    : 'verify',
+              )}
               target="_blank"
               rel="noopener noreferrer"
               className="min-h-[42px] px-5 rounded-full bg-[#25d366] hover:bg-[#1fbd5a] text-white text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shadow-[0_3px_0_rgba(21,128,61,0.28)] transition-colors"
@@ -287,11 +495,52 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
         </div>
       </div>
 
-      {/* History log of recorded stamps */}
-      {loyalty.stamps.length > 0 && (
+      {/* Cloud stamp history log */}
+      {isCloudMode && cloudCard && cloudCard.history.length > 0 && (
         <div className="cwiyo-ticket rounded-[24px] p-4 sm:p-5 space-y-3">
           <h3 className="font-display text-base font-bold text-[#2c2454]">
-            Riwayat Stamp Tersimpan 📒
+            Riwayat Stamp Resmi Admin 📒
+          </h3>
+          <ul className="divide-y divide-dashed divide-[#ebd074]">
+            {cloudCard.history.slice(0, 10).map((entry, idx) => (
+              <li
+                key={`${entry.date}-${idx}`}
+                className="py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-[#2c2454] truncate">
+                    {entry.note}
+                  </p>
+                  <p className="text-[11px] text-[#7c5c17]">
+                    {new Date(entry.date).toLocaleDateString('id-ID', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </p>
+                </div>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums shrink-0 ${
+                    entry.delta > 0
+                      ? 'bg-[#dcfce7] text-[#15803d]'
+                      : entry.delta < 0
+                        ? 'bg-[#ffe4ec] text-[#b82863]'
+                        : 'bg-[#f3efff] text-[#5b3fa6]'
+                  }`}
+                >
+                  {entry.delta > 0 ? `+${entry.delta}` : entry.delta}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Local device history log when not in cloud mode */}
+      {!isCloudMode && loyalty.stamps.length > 0 && (
+        <div className="cwiyo-ticket rounded-[24px] p-4 sm:p-5 space-y-3">
+          <h3 className="font-display text-base font-bold text-[#2c2454]">
+            Riwayat Stamp di Perangkat Ini 📒
           </h3>
           <ul className="divide-y divide-dashed divide-[#ebd074]">
             {loyalty.stamps.map((stamp, idx) => (

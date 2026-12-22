@@ -254,3 +254,25 @@ export function buildWhatsAppLoyaltyClaimUrl(params: {
   const encoded = encodeURIComponent(lines.join('\n'));
   return `https://wa.me/${STORE_INFO.whatsappNumber}?text=${encoded}`;
 }
+
+export function normalizeWhatsAppPhone(raw: string): string {
+  let digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('0')) {
+    digits = `62${digits.slice(1)}`;
+  } else if (digits.startsWith('8') && digits.length >= 8 && digits.length <= 13) {
+    digits = `62${digits}`;
+  }
+  return digits;
+}
+
+export function isValidWhatsAppPhone(normalized: string): boolean {
+  return /^[0-9]{8,16}$/.test(normalized);
+}
+
+export function formatWhatsAppDisplay(normalized: string): string {
+  if (normalized.startsWith('62')) {
+    const local = `0${normalized.slice(2)}`;
+    return local.replace(/(\d{4})(\d{4})(\d+)/, '$1-$2-$3');
+  }
+  return normalized;
+}

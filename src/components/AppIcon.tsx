@@ -1,11 +1,42 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 interface AppIconProps {
   productId: string;
+  productName?: string;
+  imageUrl?: string;
   size?: 'sm' | 'md' | 'lg';
 }
 
-export const AppIcon: React.FC<AppIconProps> = ({ productId, size = 'md' }) => {
+function resolveIconKey(productId: string, productName?: string): string {
+  const raw = `${productId} ${productName ?? ''}`.toLowerCase();
+  if (raw.includes('hbo')) return 'hbo';
+  if (raw.includes('vidio')) return 'vidio-platinum';
+  if (raw.includes('prime')) return 'prime';
+  if (raw.includes('netflix')) return 'netflix';
+  if (raw.includes('gemini')) return 'gemini-ai';
+  if (raw.includes('chatgpt') || raw.includes('openai')) return 'chatgpt-plus';
+  if (raw.includes('apple-music') || raw.includes('apple music')) return 'apple-music';
+  if (raw.includes('spotify')) return 'spotify';
+  if (raw.includes('viu')) return 'viu';
+  if (raw.includes('crunchy')) return 'crunchyroll';
+  if (raw.includes('microsoft') || raw.includes('m365')) return 'microsoft-365';
+  if (raw.includes('iqiyi')) return 'iqiyi';
+  if (raw.includes('youtube')) return 'youtube';
+  if (raw.includes('disney')) return 'disney-plus';
+  if (raw.includes('canva')) return 'canva';
+  if (raw.includes('wetv')) return 'wetv';
+  if (raw.includes('capcut')) return 'capcut';
+  return productId.toLowerCase();
+}
+
+export const AppIcon: React.FC<AppIconProps> = ({
+  productId,
+  productName,
+  imageUrl,
+  size = 'md',
+}) => {
+  const [imgError, setImgError] = useState(false);
+
   const sizeClasses =
     size === 'sm'
       ? 'w-11 h-11 rounded-[12px]'
@@ -13,8 +44,67 @@ export const AppIcon: React.FC<AppIconProps> = ({ productId, size = 'md' }) => {
         ? 'w-16 h-16 rounded-[18px]'
         : 'w-12 h-12 rounded-[14px]';
 
+  const safeImageUrl =
+    imageUrl && /^(https:\/\/|\/assets\/).+/.test(imageUrl.trim())
+      ? imageUrl.trim()
+      : null;
+
+  if (safeImageUrl && !imgError) {
+    return (
+      <div
+        className={`${sizeClasses} overflow-hidden shrink-0 bg-white shadow-[0_3px_10px_rgba(44,36,84,0.14)] ring-1 ring-black/10`}
+      >
+        <img
+          src={safeImageUrl}
+          alt={productName || productId}
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
+
+  const iconKey = resolveIconKey(productId, productName);
+
   const renderGlyph = () => {
-    switch (productId) {
+    switch (iconKey) {
+      case 'hbo':
+        // Classic bold black & white HBO rounded square emblem
+        return (
+          <div className="w-full h-full bg-[#101014] flex flex-col items-center justify-center px-1">
+            <svg viewBox="0 0 60 28" className="w-10 h-5" aria-hidden="true">
+              {/* H */}
+              <path
+                d="M2 3h6.2v8.4h5.6V3H20v22h-6.2v-8.4H8.2V25H2V3z"
+                fill="#ffffff"
+              />
+              {/* B */}
+              <path
+                d="M22.2 3h9.8c4.4 0 7.2 2.2 7.2 5.6 0 2.3-1.3 4-3.3 4.8 2.4.7 3.9 2.6 3.9 5.3 0 3.8-3 6.3-7.6 6.3H22.2V3zm6.1 8.4h2.5c1.6 0 2.5-.7 2.5-1.9 0-1.3-.9-1.9-2.5-1.9h-2.5v3.8zm0 8.9h3c1.7 0 2.7-.8 2.7-2.2s-1-2.2-2.7-2.2h-3v4.4z"
+                fill="#ffffff"
+              />
+              {/* O with inner bullseye dot */}
+              <circle cx="49.5" cy="14" r="10.2" fill="#ffffff" />
+              <circle cx="49.5" cy="14" r="5" fill="#101014" />
+              <circle cx="49.5" cy="14" r="2.4" fill="#ffffff" />
+            </svg>
+            <span className="text-[6px] font-extrabold tracking-[0.2em] text-[#a7a7c2] uppercase leading-none mt-0.5">
+              MAX
+            </span>
+          </div>
+        );
+      case 'spotify':
+        return (
+          <div className="w-full h-full bg-[#1db954] flex items-center justify-center">
+            <svg viewBox="0 0 40 40" className="w-8 h-8" aria-hidden="true">
+              <circle cx="20" cy="20" r="14" fill="#121212" />
+              <path d="M12.5 16c5-1.5 10.5-1.2 15 1.1" stroke="#1db954" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+              <path d="M13.8 20.5c4.2-1.2 8.8-1 12.6 1" stroke="#1db954" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+              <path d="M15 24.8c3.4-.9 7-.7 10 .8" stroke="#1db954" strokeWidth="2" strokeLinecap="round" fill="none" />
+            </svg>
+          </div>
+        );
       case 'vidio-platinum':
         // Hot magenta-pink rounded square with bold white stylized "V" (matching reference sheet)
         return (
@@ -268,12 +358,14 @@ export const AppIcon: React.FC<AppIconProps> = ({ productId, size = 'md' }) => {
             </svg>
           </div>
         );
-      default:
+      default: {
+        const label = (productName || productId || 'AP').trim();
         return (
           <div className="w-full h-full bg-[#ede6ff] flex items-center justify-center font-display font-bold text-[#5b3fa6]">
-            {productId.slice(0, 2).toUpperCase()}
+            {label.slice(0, 2).toUpperCase()}
           </div>
         );
+      }
     }
   };
 

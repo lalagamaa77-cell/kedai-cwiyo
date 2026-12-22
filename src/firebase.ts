@@ -31,13 +31,16 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import type {
+  CloudLoyaltyCard,
   FlashSaleItem,
+  LoyaltyHistoryEntry,
   Product,
   ProductCategory,
   Testimonial,
   TestimonialComment,
   Voucher,
 } from './data';
+import { isValidWhatsAppPhone, normalizeWhatsAppPhone } from './utils';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -242,6 +245,7 @@ export async function fetchPublicProducts(): Promise<StorefrontProduct[] | null>
         category: (data.category ?? 'Streaming') as Exclude<ProductCategory, 'Semua'>,
         subtitle: typeof data.subtitle === 'string' ? data.subtitle : undefined,
         badge: typeof data.badge === 'string' ? data.badge : undefined,
+        imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
         active: Boolean(data.active),
         sortOrder: Number(data.sortOrder ?? 999),
         variants: Array.isArray(data.variants) ? data.variants : [],
@@ -266,6 +270,7 @@ export async function fetchAllProductsForAdmin(): Promise<StorefrontProduct[]> {
         category: (data.category ?? 'Streaming') as Exclude<ProductCategory, 'Semua'>,
         subtitle: typeof data.subtitle === 'string' ? data.subtitle : undefined,
         badge: typeof data.badge === 'string' ? data.badge : undefined,
+        imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
         active: Boolean(data.active),
         sortOrder: Number(data.sortOrder ?? 999),
         variants: Array.isArray(data.variants) ? data.variants : [],
@@ -323,6 +328,20 @@ export async function saveProductToFirestore(
   } else if (!isNew) {
     payload.badge = deleteField();
   }
+  const cleanImageUrl = product.imageUrl?.trim();
+  if (cleanImageUrl) {
+    if (
+      !/^(https:\/\/|\/assets\/).+/.test(cleanImageUrl) ||
+      cleanImageUrl.length > 500
+    ) {
+      throw new Error(
+        'URL foto produk harus diawali https:// atau /assets/ (maks. 500 karakter).',
+      );
+    }
+    payload.imageUrl = cleanImageUrl;
+  } else if (!isNew) {
+    payload.imageUrl = deleteField();
+  }
 
   try {
     const ref = doc(db, 'products', safeId);
@@ -371,6 +390,7 @@ export function subscribePublicProducts(
           >,
           subtitle: typeof data.subtitle === 'string' ? data.subtitle : undefined,
           badge: typeof data.badge === 'string' ? data.badge : undefined,
+          imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
           active: Boolean(data.active),
           sortOrder: Number(data.sortOrder ?? 999),
           variants: Array.isArray(data.variants) ? data.variants : [],
@@ -996,6 +1016,181 @@ export async function deleteTestimonialComment(
   const path = `testimonials/${safeTid}/comments/${safeCid}`;
   try {
     await deleteDoc(doc(db, 'testimonials', safeTid, 'comments', safeCid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function mapLoyaltyCardDoc(id: string, data: Record<string, unknown>): CloudLoyaltyCard {
+  const rawHistory = Array.isArray(data.history) ? data.history : [];
+  const history: LoyaltyHistoryEntry[] = rawHistory
+    .slice(0, 20)
+    .map((entry) => {
+      const obj = (entry ?? {}) as Record<string, unknown>;
+      return {
+        date: typeof obj.date === 'string' ? obj.date : new Date().toISOString(),
+        note: String(obj.note ?? 'Update stamp').slice(0, 120),
+        delta: Number(obj.delta ?? 0),
+      };
+    });
+
+  return {
+    phone: String(data.phone ?? id),
+    customerName:
+      typeof data.customerName === 'string' && data.customerName.trim()
+        ? data.customerName
+        : undefined,
+    stampCount: Math.max(0, Math.min(20, Math.round(Number(data.stampCount ?? 0)))),
+    lastNote:
+      typeof data.lastNote === 'string' && data.lastNote.trim()
+        ? data.lastNote
+        : undefined,
+    history,
+    updatedAt: timestampToIso(data.updatedAt),
+  };
+}
+
+export function subscribeLoyaltyCardByPhone(
+  rawPhone: string,
+  onData: (card: CloudLoyaltyCard | null) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const phone = normalizeWhatsAppPhone(rawPhone);
+  if (!isValidWhatsAppPhone(phone)) {
+    onData(null);
+    return () => {};
+  }
+  const ref = doc(db, 'loyalty_cards', phone);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapLoyaltyCardDoc(snap.id, snap.data()));
+    },
+    (error) => {
+      console.warn('Loyalty card lookup error:', error.message);
+      onError?.(error);
+    },
+  );
+}
+
+export async function fetchAllLoyaltyCardsForAdmin(): Promise<CloudLoyaltyCard[]> {
+  const path = 'loyalty_cards';
+  try {
+    const snap = await getDocs(
+      query(collection(db, path), orderBy('updatedAt', 'desc'), limit(100)),
+    );
+    return snap.docs.map((d) => mapLoyaltyCardDoc(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertLoyaltyCardInFirestore(input: {
+  rawPhone: string;
+  customerName?: string;
+  stampCount: number;
+  note?: string;
+  delta?: number;
+  mode: 'set' | 'delta';
+}): Promise<CloudLoyaltyCard> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Silakan login sebagai admin terlebih dahulu.');
+  const phone = normalizeWhatsAppPhone(input.rawPhone);
+  if (!isValidWhatsAppPhone(phone)) {
+    throw new Error('Nomor WhatsApp tidak valid (contoh: 081234567890).');
+  }
+
+  const ref = doc(db, 'loyalty_cards', phone);
+  const path = `loyalty_cards/${phone}`;
+  const cleanName = input.customerName?.trim().slice(0, 50);
+  const cleanNote = input.note?.trim().slice(0, 120);
+
+  try {
+    const existingSnap = await getDoc(ref);
+    const exists = existingSnap.exists();
+    const existingData = exists
+      ? mapLoyaltyCardDoc(existingSnap.id, existingSnap.data())
+      : null;
+
+    const currentCount = existingData?.stampCount ?? 0;
+    const rawNextCount =
+      input.mode === 'delta'
+        ? currentCount + (input.delta ?? 1)
+        : input.stampCount;
+    const nextCount = Math.max(0, Math.min(20, Math.round(rawNextCount)));
+    const actualDelta = nextCount - currentCount;
+
+    const defaultNote =
+      actualDelta > 0
+        ? `+${actualDelta} stamp dari admin`
+        : actualDelta < 0
+          ? nextCount === 0
+            ? 'Reset stamp ke 0'
+            : `${actualDelta} stamp dikoreksi admin`
+          : 'Data loyalty diperbarui';
+
+    const newEntry: LoyaltyHistoryEntry = {
+      date: new Date().toISOString(),
+      note: cleanNote || defaultNote,
+      delta: actualDelta,
+    };
+
+    const nextHistory = [
+      newEntry,
+      ...(existingData?.history ?? []),
+    ].slice(0, 20);
+
+    const payload: Record<string, unknown> = {
+      stampCount: nextCount,
+      lastNote: cleanNote || defaultNote,
+      history: nextHistory,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    };
+
+    if (cleanName) {
+      payload.customerName = cleanName;
+    } else if (exists && input.customerName !== undefined) {
+      payload.customerName = deleteField();
+    }
+
+    if (exists) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        phone,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    return {
+      phone,
+      customerName: cleanName ?? existingData?.customerName,
+      stampCount: nextCount,
+      lastNote: cleanNote || defaultNote,
+      history: nextHistory,
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteLoyaltyCardFromFirestore(
+  rawPhone: string,
+): Promise<void> {
+  const phone = normalizeWhatsAppPhone(rawPhone);
+  if (!isValidWhatsAppPhone(phone)) {
+    throw new Error('Nomor WhatsApp tidak valid.');
+  }
+  const path = `loyalty_cards/${phone}`;
+  try {
+    await deleteDoc(doc(db, 'loyalty_cards', phone));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

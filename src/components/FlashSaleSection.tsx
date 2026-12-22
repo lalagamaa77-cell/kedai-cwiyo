@@ -117,7 +117,11 @@ export const FlashSaleSection: React.FC<FlashSaleSectionProps> = ({
                   className="bg-[#fff9db] rounded-[20px] border-2 border-dashed border-[#f2c96b] p-3.5 sm:p-4 flex items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <AppIcon productId={item.productId} size="md" />
+                    <AppIcon
+                      productId={item.productId}
+                      productName={item.productName}
+                      size="md"
+                    />
                     <div className="min-w-0 space-y-0.5">
                       <h3 className="font-display text-base font-bold text-[#2c2454] truncate">
                         {item.productName}

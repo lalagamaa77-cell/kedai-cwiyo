@@ -113,7 +113,12 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         {/* Header */}
         <div className="px-5 pt-3 sm:pt-5 pb-3 border-b border-[#eaf1fc] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <AppIcon productId={product.id} size="md" />
+            <AppIcon
+              productId={product.id}
+              productName={product.name}
+              imageUrl={product.imageUrl}
+              size="md"
+            />
             <div className="min-w-0">
               <p className="text-xs font-bold text-[#665c96]">
                 {product.category}

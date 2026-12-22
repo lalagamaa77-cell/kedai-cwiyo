@@ -39,11 +39,12 @@ service cloud.firestore {
 
     function isValidProduct(data) {
       return data.keys().hasAll(['name', 'category', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'category', 'subtitle', 'badge', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'subtitle', 'badge', 'imageUrl', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.category in ['Streaming', 'AI Needs', 'Music', 'Editing', 'Education']
         && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 100))
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && data.imageUrl.matches('^(https://|/assets/).+')))
         && data.active is bool
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
         && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 25
@@ -114,7 +115,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'subtitle', 'badge', 'active', 'sortOrder', 'variants', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'subtitle', 'badge', 'imageUrl', 'active', 'sortOrder', 'variants', 'updatedAt'])
         && isAdmin();
       allow delete: if isSignedIn() && isValidId(productId) && isAdmin();
     }
@@ -220,6 +221,48 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(testimonialId) && isValidId(commentId) && isAdmin();
       }
+    }
+
+    function isValidPhoneId(phone) {
+      return phone is string && phone.matches('^[0-9]{8,16}$');
+    }
+
+    function isValidLoyaltyCard(data) {
+      return data.keys().hasAll(['phone', 'stampCount', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['phone', 'customerName', 'stampCount', 'lastNote', 'history', 'updatedBy', 'createdAt', 'updatedAt'])
+        && isValidPhoneId(data.phone)
+        && (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 50))
+        && data.stampCount is number && data.stampCount >= 0 && data.stampCount <= 20
+        && (!('lastNote' in data) || (data.lastNote is string && data.lastNote.size() <= 120))
+        && (!('history' in data) || (data.history is list && data.history.size() <= 20))
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Loyalty cards keyed by normalized WhatsApp digits (62...).
+    // Customers can only fetch their own exact number (no public list); admins have full access.
+    match /loyalty_cards/{phoneId} {
+      allow get: if isValidPhoneId(phoneId);
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn()
+        && isValidPhoneId(phoneId)
+        && isValidLoyaltyCard(incoming())
+        && incoming().phone == phoneId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidPhoneId(phoneId)
+        && isValidLoyaltyCard(incoming())
+        && incoming().phone == existing().phone
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'stampCount', 'lastNote', 'history', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidPhoneId(phoneId) && isAdmin();
     }
   }
 }

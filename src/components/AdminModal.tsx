@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   CheckCircle2,
   Copy,
   Database,
   KeyRound,
   LogOut,
+  Minus,
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Tag,
@@ -19,6 +22,7 @@ import type { User } from 'firebase/auth';
 import {
   PRODUCTS as DEFAULT_PRODUCTS,
   VOUCHERS as DEFAULT_VOUCHERS,
+  type CloudLoyaltyCard,
   type ProductCategory,
   type ProductVariant,
 } from '../data';
@@ -26,10 +30,12 @@ import {
   addAuthorizedAdminUid,
   checkIsAuthorizedAdmin,
   deleteFlashSaleFromFirestore,
+  deleteLoyaltyCardFromFirestore,
   deleteProductFromFirestore,
   deleteVoucherFromFirestore,
   fetchAdminsList,
   fetchAllFlashSalesForAdmin,
+  fetchAllLoyaltyCardsForAdmin,
   fetchAllProductsForAdmin,
   fetchAllVouchersForAdmin,
   isValidFirebaseUid,
@@ -45,12 +51,17 @@ import {
   signOutAdmin,
   slugifySafeId,
   subscribeOwnAdminStatus,
+  upsertLoyaltyCardInFirestore,
   type AdminRecord,
   type StorefrontFlashSale,
   type StorefrontProduct,
   type StorefrontVoucher,
 } from '../firebase';
-import { formatRupiahFromK } from '../utils';
+import {
+  formatRupiahFromK,
+  formatWhatsAppDisplay,
+  normalizeWhatsAppPhone,
+} from '../utils';
 import { AppIcon } from './AppIcon';
 
 interface AdminModalProps {
@@ -62,7 +73,7 @@ interface AdminModalProps {
   onNotify: (msg: string) => void;
 }
 
-type AdminTab = 'products' | 'vouchers' | 'flashsales' | 'admins';
+type AdminTab = 'products' | 'vouchers' | 'flashsales' | 'loyalty' | 'admins';
 const PRODUCT_CATS: Array<Exclude<ProductCategory, 'Semua'>> = [
   'Streaming',
   'AI Needs',
@@ -78,6 +89,7 @@ function emptyProduct(sortOrder: number): StorefrontProduct {
     category: 'Streaming',
     subtitle: '',
     badge: '',
+    imageUrl: '',
     active: true,
     sortOrder,
     variants: [
@@ -149,6 +161,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
   const [vouchers, setVouchers] = useState<StorefrontVoucher[]>([]);
   const [flashSales, setFlashSales] = useState<StorefrontFlashSale[]>([]);
+  const [loyaltyCards, setLoyaltyCards] = useState<CloudLoyaltyCard[]>([]);
   const [admins, setAdmins] = useState<AdminRecord[]>([]);
 
   // Active editor state
@@ -164,6 +177,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     data: StorefrontFlashSale;
     isNew: boolean;
   } | null>(null);
+
+  // Loyalty customer form state
+  const [loyaltySearch, setLoyaltySearch] = useState('');
+  const [loyaltyPhoneInput, setLoyaltyPhoneInput] = useState('');
+  const [loyaltyNameInput, setLoyaltyNameInput] = useState('');
+  const [loyaltyNoteInput, setLoyaltyNoteInput] = useState('');
+  const [loyaltyExactCount, setLoyaltyExactCount] = useState<string>('1');
 
   // New admin UID form (owner only)
   const [newAdminUid, setNewAdminUid] = useState('');
@@ -238,14 +258,16 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [p, v, f] = await Promise.all([
+      const [p, v, f, l] = await Promise.all([
         fetchAllProductsForAdmin(),
         fetchAllVouchersForAdmin(),
         fetchAllFlashSalesForAdmin(),
+        fetchAllLoyaltyCardsForAdmin(),
       ]);
       setProducts(p);
       setVouchers(v);
       setFlashSales(f);
+      setLoyaltyCards(l);
       if (isOwner) {
         const adm = await fetchAdminsList();
         setAdmins(adm);
@@ -275,6 +297,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
         (p.subtitle ?? '').toLowerCase().includes(q),
     );
   }, [products, adminSearch]);
+
+  const filteredLoyaltyCards = useMemo(() => {
+    const q = loyaltySearch.trim().toLowerCase();
+    if (!q) return loyaltyCards;
+    const digits = normalizeWhatsAppPhone(q);
+    return loyaltyCards.filter(
+      (c) =>
+        c.phone.includes(digits || q) ||
+        formatWhatsAppDisplay(c.phone).toLowerCase().includes(q) ||
+        (c.customerName ?? '').toLowerCase().includes(q),
+    );
+  }, [loyaltyCards, loyaltySearch]);
 
   if (!isOpen) return null;
 
@@ -824,6 +858,11 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       id: 'flashsales',
                       label: `Flash Sale (${flashSales.length})`,
                     },
+                    {
+                      id: 'loyalty',
+                      label: `Loyalty (${loyaltyCards.length})`,
+                      icon: <Award className="w-3.5 h-3.5" />,
+                    },
                     ...(isOwner
                       ? [{ id: 'admins' as AdminTab, label: 'Admin UID' }]
                       : []),
@@ -929,7 +968,12 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                           className="rounded-2xl bg-white border border-[#e3d7fb] p-3 flex items-center justify-between gap-3 hover:border-[#c3aef5] transition-colors"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <AppIcon productId={p.id} size="sm" />
+                            <AppIcon
+                              productId={p.id}
+                              productName={p.name}
+                              imageUrl={p.imageUrl}
+                              size="sm"
+                            />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
                                 <p className="font-display text-sm sm:text-[15px] font-bold text-[#2c2454] truncate">
@@ -991,14 +1035,22 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   onSubmit={handleSaveProduct}
                   className="space-y-3 bg-[#faf8ff] rounded-2xl border border-[#d9ccf7] p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-base font-bold text-[#2c2454]">
-                      {editingProduct.isNew ? 'Tambah APK Baru' : 'Edit APK'}
-                    </h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AppIcon
+                        productId={editingProduct.data.id || editingProduct.data.name}
+                        productName={editingProduct.data.name}
+                        imageUrl={editingProduct.data.imageUrl}
+                        size="sm"
+                      />
+                      <h3 className="font-display text-base font-bold text-[#2c2454] truncate">
+                        {editingProduct.isNew ? 'Tambah APK Baru' : 'Edit APK'}
+                      </h3>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setEditingProduct(null)}
-                      className="text-xs font-bold text-[#c4366b] hover:underline"
+                      className="text-xs font-bold text-[#c4366b] hover:underline shrink-0"
                     >
                       Batal
                     </button>
@@ -1076,6 +1128,27 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       }
                       placeholder="Badge (opsional, mis. Terlaris)"
                       className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#5b5282]">
+                      URL Foto / Logo Produk (opsional)
+                    </label>
+                    <input
+                      type="url"
+                      value={editingProduct.data.imageUrl ?? ''}
+                      onChange={(e) =>
+                        setEditingProduct({
+                          ...editingProduct,
+                          data: {
+                            ...editingProduct.data,
+                            imageUrl: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="https://... (kosongkan untuk logo otomatis: Netflix, HBO, Canva, dll.)"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-xs font-semibold"
                     />
                   </div>
 
@@ -1695,6 +1768,328 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     Simpan Flash Sale
                   </button>
                 </form>
+              )}
+
+              {/* === TAB: LOYALTY CARD CUSTOMER MANAGER === */}
+              {adminTab === 'loyalty' && (
+                <div className="space-y-3">
+                  <div className="bg-[#fffce8] rounded-2xl border-2 border-[#ebd065] p-4 space-y-2.5">
+                    <h3 className="font-display text-sm font-bold text-[#2c2454] flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-[#c4366b]" />
+                      <span>Tambah / Edit Stamp Loyalty Customer</span>
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="tel"
+                        value={loyaltyPhoneInput}
+                        onChange={(e) => setLoyaltyPhoneInput(e.target.value)}
+                        placeholder="No. WA Customer (0812...)"
+                        className="min-h-[40px] px-3 rounded-xl bg-white border border-[#ebd065] text-xs sm:text-sm font-bold"
+                        inputMode="tel"
+                      />
+                      <input
+                        type="text"
+                        value={loyaltyNameInput}
+                        onChange={(e) => setLoyaltyNameInput(e.target.value)}
+                        placeholder="Nama Customer (opsional)"
+                        maxLength={50}
+                        className="min-h-[40px] px-3 rounded-xl bg-white border border-[#ebd065] text-xs sm:text-sm font-semibold"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={loyaltyNoteInput}
+                        onChange={(e) => setLoyaltyNoteInput(e.target.value)}
+                        placeholder="Catatan (mis. Order HBO Max)"
+                        maxLength={120}
+                        className="col-span-2 min-h-[40px] px-3 rounded-xl bg-white border border-[#ebd065] text-xs font-semibold"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        value={loyaltyExactCount}
+                        onChange={(e) => setLoyaltyExactCount(e.target.value)}
+                        placeholder="Set stamp"
+                        className="min-h-[40px] px-3 rounded-xl bg-white border border-[#ebd065] text-xs font-bold tabular-nums"
+                        aria-label="Jumlah stamp manual"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={async () => {
+                          if (!loyaltyPhoneInput.trim()) {
+                            setErrorMsg('Masukkan nomor WA customer terlebih dahulu.');
+                            return;
+                          }
+                          setLoading(true);
+                          setErrorMsg(null);
+                          try {
+                            const updated = await upsertLoyaltyCardInFirestore({
+                              rawPhone: loyaltyPhoneInput,
+                              customerName: loyaltyNameInput || undefined,
+                              stampCount: 0,
+                              note: loyaltyNoteInput || undefined,
+                              delta: 1,
+                              mode: 'delta',
+                            });
+                            onNotify(
+                              `+1 stamp untuk ${formatWhatsAppDisplay(updated.phone)} (Total: ${updated.stampCount}/8) 🍯`,
+                            );
+                            setLoyaltyNoteInput('');
+                            await loadAdminData();
+                          } catch (err) {
+                            setErrorMsg(
+                              err instanceof Error
+                                ? err.message
+                                : 'Gagal menambah stamp.',
+                            );
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        className="min-h-[42px] rounded-xl bg-gradient-to-r from-[#ff4d9e] to-[#8d5cf6] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>+1 Stamp</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={async () => {
+                          if (!loyaltyPhoneInput.trim()) {
+                            setErrorMsg('Masukkan nomor WA customer terlebih dahulu.');
+                            return;
+                          }
+                          setLoading(true);
+                          setErrorMsg(null);
+                          try {
+                            const count = Math.max(
+                              0,
+                              Math.min(20, Number(loyaltyExactCount) || 0),
+                            );
+                            const updated = await upsertLoyaltyCardInFirestore({
+                              rawPhone: loyaltyPhoneInput,
+                              customerName: loyaltyNameInput,
+                              stampCount: count,
+                              note: loyaltyNoteInput || undefined,
+                              mode: 'set',
+                            });
+                            onNotify(
+                              `Stamp ${formatWhatsAppDisplay(updated.phone)} diset ke ${updated.stampCount}/8 ✨`,
+                            );
+                            setLoyaltyNoteInput('');
+                            await loadAdminData();
+                          } catch (err) {
+                            setErrorMsg(
+                              err instanceof Error
+                                ? err.message
+                                : 'Gagal menyimpan loyalty card.',
+                            );
+                          } finally {
+                            setLoading(false);
+                          }
+                        }}
+                        className="min-h-[42px] rounded-xl bg-[#ffe055] hover:bg-[#ffd62b] border border-[#dfc14c] text-[#2c2454] text-xs font-bold disabled:opacity-60"
+                      >
+                        Set Stamp ({loyaltyExactCount || 0})
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Search existing customer loyalty cards */}
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#7c3aed] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={loyaltySearch}
+                      onChange={(e) => setLoyaltySearch(e.target.value)}
+                      placeholder="Cari WA atau nama customer..."
+                      className="w-full min-h-[42px] pl-11 pr-4 rounded-2xl bg-white border border-[#d9ccf7] text-xs sm:text-sm font-semibold text-[#2c2454]"
+                    />
+                  </div>
+
+                  {filteredLoyaltyCards.length === 0 ? (
+                    <p className="text-center text-xs text-[#665c96] py-6">
+                      Belum ada data loyalty customer tersimpan.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {filteredLoyaltyCards.map((card) => (
+                        <div
+                          key={card.phone}
+                          className="rounded-2xl bg-white border border-[#e3d7fb] p-3 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-display text-sm font-bold text-[#2c2454] flex items-center gap-2 flex-wrap">
+                                <span>{card.customerName || 'Customer'}</span>
+                                <span className="px-2 py-0.5 rounded-full bg-[#fff3a6] border border-[#e8bc35] text-[11px] font-extrabold text-[#5e3b09] tabular-nums">
+                                  {card.stampCount} / 8 Stamp
+                                </span>
+                              </p>
+                              <p className="font-mono text-xs font-bold text-[#6d3fc4]">
+                                {formatWhatsAppDisplay(card.phone)}
+                              </p>
+                              {card.lastNote && (
+                                <p className="text-[11px] text-[#665c96] truncate">
+                                  Terakhir: {card.lastNote}
+                                </p>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => {
+                                setLoyaltyPhoneInput(
+                                  formatWhatsAppDisplay(card.phone),
+                                );
+                                setLoyaltyNameInput(card.customerName ?? '');
+                                setLoyaltyExactCount(String(card.stampCount));
+                                setLoyaltyNoteInput('');
+                              }}
+                              className="min-w-[34px] min-h-[34px] rounded-xl bg-[#f3efff] text-[#5b3fa6] flex items-center justify-center shrink-0"
+                              aria-label={`Edit loyalty ${card.phone}`}
+                              title="Edit di form atas"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={async () => {
+                                setLoading(true);
+                                setErrorMsg(null);
+                                try {
+                                  const updated =
+                                    await upsertLoyaltyCardInFirestore({
+                                      rawPhone: card.phone,
+                                      stampCount: card.stampCount,
+                                      delta: 1,
+                                      mode: 'delta',
+                                    });
+                                  onNotify(
+                                    `+1 stamp → ${updated.stampCount}/8 🍯`,
+                                  );
+                                  await loadAdminData();
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Gagal update stamp.',
+                                  );
+                                } finally {
+                                  setLoading(false);
+                                }
+                              }}
+                              className="min-h-[32px] px-3 rounded-lg bg-[#dcfce7] hover:bg-[#bbf7d0] text-[#15803d] text-xs font-extrabold inline-flex items-center gap-1"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>1 Stamp</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={loading || card.stampCount <= 0}
+                              onClick={async () => {
+                                setLoading(true);
+                                setErrorMsg(null);
+                                try {
+                                  const updated =
+                                    await upsertLoyaltyCardInFirestore({
+                                      rawPhone: card.phone,
+                                      stampCount: card.stampCount,
+                                      delta: -1,
+                                      mode: 'delta',
+                                    });
+                                  onNotify(
+                                    `-1 stamp → ${updated.stampCount}/8`,
+                                  );
+                                  await loadAdminData();
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Gagal update stamp.',
+                                  );
+                                } finally {
+                                  setLoading(false);
+                                }
+                              }}
+                              className="min-h-[32px] px-2.5 rounded-lg bg-[#f3efff] hover:bg-[#e7dfff] text-[#5b3fa6] text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                              <span>1</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={loading || card.stampCount === 0}
+                              onClick={async () => {
+                                setLoading(true);
+                                setErrorMsg(null);
+                                try {
+                                  await upsertLoyaltyCardInFirestore({
+                                    rawPhone: card.phone,
+                                    stampCount: 0,
+                                    note: 'Reset stamp setelah klaim reward',
+                                    mode: 'set',
+                                  });
+                                  onNotify('Stamp direset ke 0.');
+                                  await loadAdminData();
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Gagal reset stamp.',
+                                  );
+                                } finally {
+                                  setLoading(false);
+                                }
+                              }}
+                              className="min-h-[32px] px-2.5 rounded-lg bg-[#fff3c7] hover:bg-[#ffe899] text-[#7c5206] text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Reset 0</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={async () => {
+                                setLoading(true);
+                                setErrorMsg(null);
+                                try {
+                                  await deleteLoyaltyCardFromFirestore(
+                                    card.phone,
+                                  );
+                                  onNotify('Data loyalty customer dihapus.');
+                                  await loadAdminData();
+                                } catch (err) {
+                                  setErrorMsg(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Gagal menghapus data loyalty.',
+                                  );
+                                } finally {
+                                  setLoading(false);
+                                }
+                              }}
+                              className="ml-auto min-w-[32px] min-h-[32px] rounded-lg bg-[#fff0f3] text-[#dc2626] flex items-center justify-center"
+                              aria-label={`Hapus loyalty ${card.phone}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
 
               {/* === TAB 4: OWNER MANAGE ADMIN UIDs === */}

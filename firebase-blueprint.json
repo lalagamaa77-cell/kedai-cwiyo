@@ -12,6 +12,7 @@
         },
         "subtitle": { "type": "string", "maxLength": 100 },
         "badge": { "type": "string", "maxLength": 24 },
+        "imageUrl": { "type": "string", "maxLength": 500, "pattern": "^(https://|/assets/).+" },
         "active": { "type": "boolean" },
         "sortOrder": { "type": "number" },
         "variants": {
@@ -102,6 +103,25 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["authorName", "isAdmin", "message", "createdAt"]
+    },
+    "LoyaltyCard": {
+      "title": "LoyaltyCard",
+      "description": "Kartu stamp loyalty pelanggan terhubung ke nomor WhatsApp (dinormalisasi 62...).",
+      "type": "object",
+      "properties": {
+        "phone": { "type": "string", "minLength": 8, "maxLength": 16, "pattern": "^[0-9]{8,16}$" },
+        "customerName": { "type": "string", "maxLength": 50 },
+        "stampCount": { "type": "number" },
+        "lastNote": { "type": "string", "maxLength": 120 },
+        "history": {
+          "type": "array",
+          "description": "Maksimal 20 riwayat perubahan stamp terbaru ({ date, note, delta })."
+        },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phone", "stampCount", "updatedBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -128,6 +148,10 @@
     "/testimonials/{testimonialId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/TestimonialComment" },
       "description": "Komentar balasan pada testimoni. Flag isAdmin hanya boleh true jika dikirim oleh admin."
+    },
+    "/loyalty_cards/{phoneId}": {
+      "schema": { "$ref": "#/entities/LoyaltyCard" },
+      "description": "Loyalty card berbasis nomor WA. Pengunjung hanya bisa cek nomor sendiri (get), admin kelola penuh."
     }
   }
 }
