@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Pencil, Percent, Plus, Search, X } from 'lucide-react';
+import { Percent, Search, X } from 'lucide-react';
 import {
   CATEGORIES,
   type DiscountInfoSetting,
@@ -22,9 +22,6 @@ interface CatalogSectionProps {
   selectedCategory: ProductCategory;
   onCategoryChange: (cat: ProductCategory) => void;
   onSelectProduct: (product: Product) => void;
-  isAdmin?: boolean;
-  onAdminManage?: () => void;
-  onAdminEditProduct?: (product: Product) => void;
 }
 
 export const CatalogSection: React.FC<CatalogSectionProps> = ({
@@ -35,9 +32,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   selectedCategory,
   onCategoryChange,
   onSelectProduct,
-  isAdmin = false,
-  onAdminManage,
-  onAdminEditProduct,
 }) => {
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -161,18 +155,6 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
         <p className="text-center text-[11px] sm:text-xs font-semibold text-[#5a4680]">
           Ketuk kartu aplikasi untuk lihat pilihan paket & info diskon
         </p>
-        {isAdmin && onAdminManage && (
-          <div className="flex justify-center pt-1">
-            <button
-              type="button"
-              onClick={onAdminManage}
-              className="min-h-[38px] px-4 rounded-full bg-gradient-to-r from-[#d46ea7] via-[#b56cd1] to-[#8767db] hover:brightness-95 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(94,61,158,0.24)] transition-all"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Kelola / Tambah Katalog (Admin)</span>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Outer Swan Pond / Garden Fairy Catalog Frame */}
@@ -236,26 +218,12 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                         imageUrl={product.imageUrl}
                         size="md"
                       />
-                      <div className="text-right min-w-0 leading-tight flex flex-col items-end gap-1">
-                        {isAdmin && onAdminEditProduct && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onAdminEditProduct(product);
-                            }}
-                            className="min-w-[30px] min-h-[30px] rounded-xl bg-[#f3ebff] hover:bg-[#e4d3ff] border border-[#c9b0f2] text-[#5e3d9e] flex items-center justify-center transition-colors shadow-xs"
-                            aria-label={`Edit ${product.name}`}
-                            title={`Edit ${product.name}`}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+                      <div className="text-right min-w-0 leading-tight">
                         <span className="block text-[11px] font-bold text-[#66518a] truncate">
                           {product.category}
                         </span>
                         {product.badge && (
-                          <span className="block text-[10px] font-extrabold text-[#9c3870] truncate">
+                          <span className="block text-[10px] font-extrabold text-[#9c3870] truncate mt-0.5">
                             {product.badge}
                           </span>
                         )}

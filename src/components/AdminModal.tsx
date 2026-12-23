@@ -29,7 +29,6 @@ import {
   PRODUCTS as DEFAULT_PRODUCTS,
   type CloudLoyaltyCard,
   type DiscountInfoSetting,
-  type Product,
   type ProductAddon,
   type ProductCategory,
   type ProductVariant,
@@ -74,8 +73,6 @@ interface AdminModalProps {
   onClose: () => void;
   user: User | null;
   authReady: boolean;
-  initialEditProduct?: Product | null;
-  onClearInitialEdit?: () => void;
   onDataChanged: () => void;
   onNotify: (msg: string) => void;
 }
@@ -111,8 +108,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
   onClose,
   user,
   authReady,
-  initialEditProduct,
-  onClearInitialEdit,
   onDataChanged,
   onNotify,
 }) => {
@@ -251,33 +246,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       loadAdminData();
     }
   }, [isOpen, isAdmin, isOwner]);
-
-  useEffect(() => {
-    if (!isOpen || !isAdmin || !initialEditProduct || loading) return;
-    const matchInDb = products.find((p) => p.id === initialEditProduct.id);
-    const maybeOrder = (initialEditProduct as Partial<StorefrontProduct>).sortOrder;
-    const source: StorefrontProduct = matchInDb ?? {
-      ...initialEditProduct,
-      active: true,
-      sortOrder:
-        typeof maybeOrder === 'number'
-          ? maybeOrder
-          : Math.max(0, products.length),
-    };
-    setAdminTab('products');
-    setConfirmDeleteId(null);
-    setEditingProduct({
-      data: {
-        ...source,
-        variants: source.variants.map((v) => ({
-          ...v,
-          addons: v.addons ? v.addons.map((a) => ({ ...a })) : undefined,
-        })),
-      },
-      isNew: false,
-    });
-    onClearInitialEdit?.();
-  }, [isOpen, isAdmin, loading, initialEditProduct, products, onClearInitialEdit]);
 
   const filteredProducts = useMemo(() => {
     const q = adminSearch.trim().toLowerCase();

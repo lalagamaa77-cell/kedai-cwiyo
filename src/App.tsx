@@ -48,9 +48,6 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
-  const [editTargetProduct, setEditTargetProduct] = useState<Product | null>(
-    null,
-  );
   const [toast, setToast] = useState<string | null>(null);
   const [cartBadgeBump, setCartBadgeBump] = useState(false);
 
@@ -262,15 +259,6 @@ export default function App() {
               selectedCategory={selectedCategory}
               onCategoryChange={setSelectedCategory}
               onSelectProduct={setSelectedProduct}
-              isAdmin={isAuthorizedAdmin}
-              onAdminManage={() => {
-                setEditTargetProduct(null);
-                setIsAdminOpen(true);
-              }}
-              onAdminEditProduct={(product) => {
-                setEditTargetProduct(product);
-                setIsAdminOpen(true);
-              }}
             />
             <RulesCard />
           </div>
@@ -401,14 +389,9 @@ export default function App() {
       {/* Modal Akses Admin (Firebase UID + Auto-Save) */}
       <AdminModal
         isOpen={isAdminOpen}
-        onClose={() => {
-          setIsAdminOpen(false);
-          setEditTargetProduct(null);
-        }}
+        onClose={() => setIsAdminOpen(false)}
         user={currentUser}
         authReady={authReady}
-        initialEditProduct={editTargetProduct}
-        onClearInitialEdit={() => setEditTargetProduct(null)}
         onDataChanged={loadStorefrontData}
         onNotify={showToast}
       />
