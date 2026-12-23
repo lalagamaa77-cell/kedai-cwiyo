@@ -1,26 +1,29 @@
 import React from 'react';
 import { ORDER_RULES } from '../data';
+import { GardenCornerVine, PondWaveDivider } from './SwanOrnaments';
 
 export const RulesCard: React.FC = () => {
   return (
     <section
       aria-label="Rules Kedai Cwiyo"
-      className="rounded-[28px] bg-gradient-to-b from-[#a86a3a] via-[#8f552b] to-[#7c4722] p-2.5 sm:p-3.5 shadow-[0_10px_28px_rgba(92,50,18,0.22)] border-2 border-[#5e3416]"
+      className="cwiyo-swan-card rounded-[28px] p-5 sm:p-8 overflow-hidden"
     >
-      <div className="relative rounded-[20px] bg-gradient-to-br from-[#fff5cf] via-[#ffebb3] to-[#f7d894] border-2 border-[#d4a559] px-5 sm:px-8 py-6 sm:py-7 shadow-inner space-y-4">
-        {/* Decorative wooden pinheads matching the rules board */}
-        <span
-          aria-hidden="true"
-          className="absolute top-3 left-4 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#e2e8f0] to-[#94a3b8] border border-[#64748b] shadow-sm"
-        />
-        <span
-          aria-hidden="true"
-          className="absolute top-3 right-4 w-3.5 h-3.5 rounded-full bg-gradient-to-br from-[#e2e8f0] to-[#94a3b8] border border-[#64748b] shadow-sm"
-        />
+      <GardenCornerVine
+        side="left"
+        className="absolute top-0 left-0 opacity-90"
+      />
+      <GardenCornerVine
+        side="right"
+        className="absolute top-0 right-0 opacity-90"
+      />
 
+      <div className="relative space-y-4">
         <div className="text-center pt-1">
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#6e3fa3] tracking-tight drop-shadow-[0_2px_0_rgba(255,255,255,0.95)]">
-            {ORDER_RULES.title}
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#5e3d9e] tracking-tight flex items-center justify-center gap-2">
+            <span>{ORDER_RULES.title}</span>
+            <span className="text-xl sm:text-2xl cwiyo-swan-swim" aria-hidden="true">
+              🦢
+            </span>
           </h2>
         </div>
 
@@ -28,11 +31,11 @@ export const RulesCard: React.FC = () => {
           {ORDER_RULES.items.map((rule, idx) => (
             <li
               key={idx}
-              className="flex items-start gap-2.5 text-[13px] sm:text-[15px] font-bold text-[#6b3fa0] leading-snug"
+              className="flex items-start gap-2.5 text-[13px] sm:text-[15px] font-bold text-[#4a3275] leading-snug"
             >
               <span
                 aria-hidden="true"
-                className="text-[#a46326] font-extrabold shrink-0 leading-snug"
+                className="text-[#9e6de0] font-extrabold shrink-0 leading-snug"
               >
                 ↳
               </span>
@@ -41,17 +44,18 @@ export const RulesCard: React.FC = () => {
           ))}
         </ul>
 
-        <div className="pt-3 border-t border-dashed border-[#d4a559] text-center space-y-2">
-          <p className="text-[13px] sm:text-[15px] font-bold text-[#6e3fa3]">
+        <PondWaveDivider className="max-w-md mx-auto" />
+
+        <div className="text-center space-y-2">
+          <p className="text-[13px] sm:text-[15px] font-bold text-[#5e3d9e]">
             {ORDER_RULES.footerPrefix}{' '}
-            <span className="italic font-display text-[#5c2f8f]">
+            <span className="italic font-display text-[#8c3168]">
               {ORDER_RULES.footerHighlight}
-            </span>{' '}
-            <span aria-hidden="true">✨🌷✨</span>
+            </span>
           </p>
-          <span className="inline-block px-3.5 py-1 rounded-xl bg-white/80 border border-[#e3d2fb] font-display text-xs font-extrabold tracking-wide text-[#6b3fa0]">
+          <p className="font-display text-xs font-extrabold tracking-wide text-[#6d4ac2]">
             {ORDER_RULES.handle}
-          </span>
+          </p>
         </div>
       </div>
     </section>

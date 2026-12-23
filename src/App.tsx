@@ -2,24 +2,20 @@ import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { ExternalLink, KeyRound, MessageCircle, ShoppingBag } from 'lucide-react';
 import {
-  FLASH_SALES as DEFAULT_FLASH_SALES,
+  DEFAULT_DISCOUNT_INFO,
   PRODUCTS as DEFAULT_PRODUCTS,
   STORE_INFO,
-  VOUCHERS as DEFAULT_VOUCHERS,
-  type FlashSaleItem,
+  type DiscountInfoSetting,
   type Product,
   type ProductCategory,
-  type Voucher,
 } from './data';
 import {
   auth,
   checkIsAuthorizedAdmin,
-  fetchPublicFlashSales,
+  fetchDiscountInfo,
   fetchPublicProducts,
-  fetchPublicVouchers,
-  subscribePublicFlashSales,
+  subscribeDiscountInfo,
   subscribePublicProducts,
-  subscribePublicVouchers,
   testConnection,
 } from './firebase';
 import {
@@ -34,14 +30,15 @@ import { FlowerRain } from './components/FlowerRain';
 import { ProfileHeader, type ActiveTab } from './components/ProfileHeader';
 import { CatalogSection } from './components/CatalogSection';
 import { ProductModal } from './components/ProductModal';
-import { VoucherSection } from './components/VoucherSection';
-import { FlashSaleSection } from './components/FlashSaleSection';
 import { LoyaltySection } from './components/LoyaltySection';
 import { CartDrawer } from './components/CartDrawer';
 import { AdminModal } from './components/AdminModal';
 import { RulesCard } from './components/RulesCard';
 import { TestimonialSection } from './components/TestimonialSection';
 import { MusicWidget } from './components/MusicWidget';
+
+const SWAN_WALLPAPER_URL =
+  '/assets/aistudio/4271e4ef-39da-4efb-8884-a1a3afacf21d_f2049586.jpeg';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
@@ -51,6 +48,9 @@ export default function App() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [editTargetProduct, setEditTargetProduct] = useState<Product | null>(
+    null,
+  );
   const [toast, setToast] = useState<string | null>(null);
   const [cartBadgeBump, setCartBadgeBump] = useState(false);
 
@@ -61,15 +61,12 @@ export default function App() {
 
   // Live storefront data (Firestore real-time synced with fallback to src/data.ts)
   const [products, setProducts] = useState<Product[]>(DEFAULT_PRODUCTS);
-  const [vouchers, setVouchers] = useState<Voucher[]>(DEFAULT_VOUCHERS);
-  const [flashSales, setFlashSales] =
-    useState<FlashSaleItem[]>(DEFAULT_FLASH_SALES);
+  const [discountInfo, setDiscountInfo] = useState<DiscountInfoSetting>(
+    DEFAULT_DISCOUNT_INFO,
+  );
 
   const [cartItems, setCartItems] = useState<CartItem[]>(() =>
     readStorage<CartItem[]>(STORAGE_KEYS.cart, []),
-  );
-  const [appliedVoucherCode, setAppliedVoucherCode] = useState<string | null>(
-    () => readStorage<string | null>(STORAGE_KEYS.voucher, null),
   );
   const [loyalty, setLoyalty] = useState<LoyaltyState>(() =>
     readStorage<LoyaltyState>(STORAGE_KEYS.loyalty, { stamps: [] }),
@@ -83,18 +80,16 @@ export default function App() {
   );
 
   const loadStorefrontData = useCallback(async () => {
-    const [remoteProducts, remoteVouchers, remoteSales] = await Promise.all([
+    const [remoteProducts, remoteDiscount] = await Promise.all([
       fetchPublicProducts(),
-      fetchPublicVouchers(),
-      fetchPublicFlashSales(),
+      fetchDiscountInfo(),
     ]);
     setProducts(
       remoteProducts && remoteProducts.length > 0
         ? remoteProducts
         : DEFAULT_PRODUCTS,
     );
-    setVouchers(remoteVouchers !== null ? remoteVouchers : DEFAULT_VOUCHERS);
-    setFlashSales(remoteSales !== null ? remoteSales : DEFAULT_FLASH_SALES);
+    setDiscountInfo(remoteDiscount ?? DEFAULT_DISCOUNT_INFO);
   }, []);
 
   useEffect(() => {
@@ -106,17 +101,13 @@ export default function App() {
     const unsubProducts = subscribePublicProducts((items) => {
       setProducts(items && items.length > 0 ? items : DEFAULT_PRODUCTS);
     });
-    const unsubVouchers = subscribePublicVouchers((items) => {
-      setVouchers(items !== null ? items : DEFAULT_VOUCHERS);
-    });
-    const unsubSales = subscribePublicFlashSales((items) => {
-      setFlashSales(items !== null ? items : DEFAULT_FLASH_SALES);
+    const unsubDiscount = subscribeDiscountInfo((info) => {
+      setDiscountInfo(info ?? DEFAULT_DISCOUNT_INFO);
     });
     return () => {
       unsubAuth();
       unsubProducts();
-      unsubVouchers();
-      unsubSales();
+      unsubDiscount();
     };
   }, []);
 
@@ -141,10 +132,6 @@ export default function App() {
   useEffect(() => {
     writeStorage(STORAGE_KEYS.cart, cartItems);
   }, [cartItems]);
-
-  useEffect(() => {
-    writeStorage(STORAGE_KEYS.voucher, appliedVoucherCode);
-  }, [appliedVoucherCode]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.loyalty, loyalty);
@@ -184,7 +171,7 @@ export default function App() {
       return [...prev, newItem];
     });
     triggerBadgeBump();
-    showToast(`${newItem.productName} ditambahkan ke keranjang 💗`);
+    showToast(`${newItem.productName} ditambahkan ke keranjang`);
   };
 
   const handleUpdateQty = (key: string, delta: number) => {
@@ -203,13 +190,6 @@ export default function App() {
 
   const handleClearCart = () => {
     setCartItems([]);
-    setAppliedVoucherCode(null);
-  };
-
-  const handleApplyVoucherFromTab = (code: string) => {
-    setAppliedVoucherCode(code);
-    setIsCartOpen(true);
-    showToast(`Voucher ${code} dipilih di keranjang 🎟️`);
   };
 
   const handleConfirmStampSent = (payload: {
@@ -230,7 +210,7 @@ export default function App() {
         },
       ],
     }));
-    showToast('Stamp dicatat (menunggu verifikasi admin) 🌷');
+    showToast('Stamp dicatat (menunggu verifikasi admin)');
   };
 
   const handleRemovePendingStamp = (id: string) => {
@@ -247,10 +227,20 @@ export default function App() {
 
   return (
     <div className="relative min-h-dvh flex flex-col pb-24">
-      {/* Animasi hujan bunga pastel lembut */}
+      {/* Background wallpaper angsa ungu pastel */}
+      <div className="cwiyo-wallpaper-layer" aria-hidden="true">
+        <img
+          src={SWAN_WALLPAPER_URL}
+          alt=""
+          referrerPolicy="no-referrer"
+        />
+      </div>
+      <div className="cwiyo-wallpaper-veil" aria-hidden="true" />
+
+      {/* Animasi angsa bergerak, kelopak wisteria & kupu-kupu */}
       <FlowerRain />
 
-      {/* Header ala profil X */}
+      {/* Header ala profil X bertema Swan Lake */}
       <ProfileHeader
         activeTab={activeTab}
         onChangeTab={setActiveTab}
@@ -266,31 +256,24 @@ export default function App() {
           <div className="space-y-6">
             <CatalogSection
               products={products}
+              discountInfo={discountInfo}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               selectedCategory={selectedCategory}
               onCategoryChange={setSelectedCategory}
               onSelectProduct={setSelectedProduct}
+              isAdmin={isAuthorizedAdmin}
+              onAdminManage={() => {
+                setEditTargetProduct(null);
+                setIsAdminOpen(true);
+              }}
+              onAdminEditProduct={(product) => {
+                setEditTargetProduct(product);
+                setIsAdminOpen(true);
+              }}
             />
             <RulesCard />
           </div>
-        )}
-
-        {activeTab === 'voucher' && (
-          <VoucherSection
-            vouchers={vouchers}
-            onApplyVoucherToCart={handleApplyVoucherFromTab}
-            onNavigateTab={setActiveTab}
-            onNotify={showToast}
-          />
-        )}
-
-        {activeTab === 'flashsale' && (
-          <FlashSaleSection
-            flashSales={flashSales}
-            onAddToCart={handleAddToCart}
-            onNavigateTab={setActiveTab}
-          />
         )}
 
         {activeTab === 'loyalty' && (
@@ -313,17 +296,17 @@ export default function App() {
 
       {/* Footer + tombol akses admin Firebase */}
       <footer className="relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-6 pt-2 pb-4 text-center">
-        <div className="rounded-3xl bg-[#fffef4]/90 backdrop-blur-sm border-2 border-[#f0d677] px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5b5282]">
+        <div className="cwiyo-swan-panel rounded-3xl px-5 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5f4d80]">
           <div className="flex items-center gap-2 font-semibold">
             <img
               src="/assets/aistudio/971e3b05-8888-42b4-b973-2b686da0b7cc_c47a060f.jpeg"
               alt="Logo Kedai Cwiyo"
               referrerPolicy="no-referrer"
-              className="w-6 h-6 rounded-full object-cover object-[58%_32%] ring-1 ring-[#ffbdd6] shrink-0"
+              className="w-6 h-6 rounded-full object-cover object-[58%_32%] ring-1 ring-[#cfb5f2] shrink-0"
             />
             <p>
               © {new Date().getFullYear()}{' '}
-              <strong className="text-[#2c2454]">{STORE_INFO.brandName}</strong>{' '}
+              <strong className="text-[#342352]">{STORE_INFO.brandName}</strong>{' '}
               · {STORE_INFO.paymentMethod}
             </p>
           </div>
@@ -333,7 +316,7 @@ export default function App() {
               href={STORE_INFO.twitterUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#3478b5] hover:underline inline-flex items-center gap-1"
+              className="text-[#5e3d9e] hover:underline inline-flex items-center gap-1"
             >
               <span>{STORE_INFO.username}</span>
               <ExternalLink className="w-3 h-3" />
@@ -342,7 +325,7 @@ export default function App() {
               href={`https://wa.me/${STORE_INFO.whatsappNumber}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[#c4366b] hover:underline inline-flex items-center gap-1"
+              className="text-[#9c3870] hover:underline inline-flex items-center gap-1"
             >
               <MessageCircle className="w-3 h-3" />
               <span className="tabular-nums">{STORE_INFO.whatsappDisplay}</span>
@@ -350,9 +333,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => setIsAdminOpen(true)}
-              className="min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#faf7ff] to-[#f4eeff] hover:from-[#f2ebff] hover:to-[#e9dfff] border border-[#d6bdfb] text-[#2c2454] text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-colors"
+              className="min-h-[40px] px-4 rounded-full bg-gradient-to-r from-[#f8f3ff] to-[#f1e6ff] hover:from-[#efe4ff] hover:to-[#e4d3ff] border border-[#c7aef2] text-[#342352] text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-colors"
             >
-              <KeyRound className="w-4 h-4 text-[#ec3d8f]" />
+              <KeyRound className="w-4 h-4 text-[#b54c8d]" />
               <span>Panel Admin</span>
             </button>
           </div>
@@ -366,7 +349,7 @@ export default function App() {
       <button
         type="button"
         onClick={() => setIsCartOpen(true)}
-        className={`fixed bottom-5 right-4 sm:right-6 z-40 min-h-[54px] pl-4 pr-5 rounded-full bg-gradient-to-r from-[#e85d8f] to-[#7e5bef] hover:from-[#d94a7d] hover:to-[#6c48e0] text-white font-display font-bold text-sm flex items-center gap-2.5 shadow-[0_8px_24px_rgba(91,63,166,0.32)] border-2 border-[#fff3a6] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ffe885] ${
+        className={`fixed bottom-5 right-4 sm:right-6 z-40 min-h-[54px] pl-4 pr-5 rounded-full bg-gradient-to-r from-[#c863a4] via-[#a368dc] to-[#7a6ee0] hover:brightness-95 text-white font-display font-bold text-sm flex items-center gap-2.5 shadow-[0_8px_24px_rgba(94,61,158,0.34)] border-2 border-[#f4eaff] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#d6c2f5] ${
           cartBadgeBump ? 'cwiyo-badge-pop' : ''
         }`}
         aria-label={`Buka keranjang belanja, ${cartCount} item`}
@@ -375,7 +358,7 @@ export default function App() {
           <ShoppingBag className="w-5 h-5" />
         </span>
         <span>Keranjang</span>
-        <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-[#fff3a6] text-[#2c2454] text-xs font-extrabold inline-flex items-center justify-center tabular-nums">
+        <span className="min-w-[24px] h-6 px-1.5 rounded-full bg-[#fff5fe] text-[#4b2d80] text-xs font-extrabold inline-flex items-center justify-center tabular-nums">
           {cartCount}
         </span>
       </button>
@@ -385,7 +368,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-22 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#2c2454] text-white text-xs sm:text-sm font-bold shadow-lg whitespace-nowrap cwiyo-bounce-in"
+          className="fixed bottom-22 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-full bg-[#342352] text-white text-xs sm:text-sm font-bold shadow-lg whitespace-nowrap cwiyo-bounce-in"
         >
           {toast}
         </div>
@@ -406,9 +389,6 @@ export default function App() {
         onUpdateQty={handleUpdateQty}
         onRemoveItem={handleRemoveItem}
         onClearCart={handleClearCart}
-        vouchers={vouchers}
-        appliedVoucherCode={appliedVoucherCode}
-        onSetAppliedVoucherCode={setAppliedVoucherCode}
         orderForm={orderForm}
         onUpdateOrderForm={(patch) =>
           setOrderForm((prev) => ({ ...prev, ...patch }))
@@ -421,9 +401,14 @@ export default function App() {
       {/* Modal Akses Admin (Firebase UID + Auto-Save) */}
       <AdminModal
         isOpen={isAdminOpen}
-        onClose={() => setIsAdminOpen(false)}
+        onClose={() => {
+          setIsAdminOpen(false);
+          setEditTargetProduct(null);
+        }}
         user={currentUser}
         authReady={authReady}
+        initialEditProduct={editTargetProduct}
+        onClearInitialEdit={() => setEditTargetProduct(null)}
         onDataChanged={loadStorefrontData}
         onNotify={showToast}
       />

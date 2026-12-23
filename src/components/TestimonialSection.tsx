@@ -268,14 +268,17 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
       {/* Header */}
       <div className="flex items-end justify-between gap-3 px-1">
         <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ffe8f2] border border-[#f5b4ce] text-[11px] font-extrabold tracking-wide text-[#a32555]">
+          <p className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-[#9c3870]">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>TESTI & KOMENTAR</span>
-          </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#2c2454]">
-            Kata Pembeli Kedai Cwiyo 🌷
+            <span>Testimoni & Komentar</span>
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#342352] flex items-center gap-2">
+            <span>Kata Pembeli Kedai Cwiyo</span>
+            <span className="cwiyo-swan-swim text-2xl" aria-hidden="true">
+              🦢
+            </span>
           </h2>
-          <p className="text-sm text-[#4f4675] max-w-xl leading-relaxed">
+          <p className="text-sm text-[#544175] max-w-xl leading-relaxed">
             Semua testimoni dan komentar tersimpan permanen di server. Yuk
             bagikan pengalaman belanjamu di Kedai Cwiyo!
           </p>
@@ -289,7 +292,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
       {/* Write testimonial card */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-[26px] bg-gradient-to-br from-[#fffce8] via-white to-[#fff0f6] border-2 border-[#f0d677] shadow-[0_8px_22px_rgba(145,112,26,0.12)] p-5 space-y-3"
+        className="cwiyo-swan-card rounded-[26px] p-5 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-base sm:text-lg font-bold text-[#2c2454]">
@@ -433,7 +436,7 @@ export const TestimonialSection: React.FC<TestimonialSectionProps> = ({
             return (
               <article
                 key={t.id}
-                className="rounded-[24px] bg-white/95 border-2 border-[#e9dcff] shadow-[0_4px_14px_rgba(74,54,132,0.08)] p-4 sm:p-5"
+                className="cwiyo-swan-card rounded-[24px] p-4 sm:p-5"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">

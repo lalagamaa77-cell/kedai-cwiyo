@@ -104,7 +104,7 @@ export const MusicWidget: React.FC = () => {
       {hasActivated && (
         <div
           aria-hidden={!isOpen}
-          className={`fixed bottom-22 left-4 sm:left-6 z-40 w-[calc(100vw-2rem)] max-w-[336px] rounded-[24px] bg-[#fffef4]/98 backdrop-blur-md border-2 border-[#f0d677] shadow-[0_14px_38px_rgba(44,36,84,0.22)] p-3.5 space-y-2.5 transition-all duration-200 origin-bottom-left ${
+          className={`fixed bottom-22 left-4 sm:left-6 z-40 w-[calc(100vw-2rem)] max-w-[336px] rounded-[24px] bg-[#fcfaff]/96 backdrop-blur-md border-[1.5px] border-[#c8b2f2] shadow-[0_14px_38px_rgba(52,35,82,0.22)] p-3.5 space-y-2.5 transition-all duration-200 origin-bottom-left ${
             isOpen
               ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
               : 'opacity-0 scale-95 translate-y-3 pointer-events-none'
@@ -113,14 +113,14 @@ export const MusicWidget: React.FC = () => {
           {/* Header */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#ffe055] via-[#ff8fbe] to-[#9b7af5] flex items-center justify-center text-white shrink-0">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#98b4f4] via-[#a580e8] to-[#d96ea8] flex items-center justify-center text-white shrink-0">
                 <Music2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <p className="font-display text-sm font-bold text-[#2c2454] leading-tight truncate">
+                <p className="font-display text-sm font-bold text-[#342352] leading-tight truncate">
                   Musik Kedai Cwiyo
                 </p>
-                <p className="text-[10px] font-bold text-[#7c5c17] truncate">
+                <p className="text-[10px] font-bold text-[#6f4fc4] truncate">
                   {musicState.customEmbedUrl
                     ? 'Playlist / Lagu Pilihanmu'
                     : activePreset.title}
@@ -131,7 +131,7 @@ export const MusicWidget: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="min-w-[32px] min-h-[32px] rounded-xl bg-[#fff3be] hover:bg-[#ffe88c] text-[#5e3b09] flex items-center justify-center transition-colors shrink-0"
+              className="min-w-[32px] min-h-[32px] rounded-xl bg-[#f1e9ff] hover:bg-[#e3d4fc] text-[#4b2d80] flex items-center justify-center transition-colors shrink-0"
               aria-label="Sembunyikan pemutar musik (musik tetap jalan)"
               title="Sembunyikan (musik tetap jalan)"
             >
@@ -151,8 +151,8 @@ export const MusicWidget: React.FC = () => {
                   onClick={() => updateMusicState({ presetId: preset.id })}
                   className={`min-h-[30px] px-1.5 rounded-full text-[11px] font-extrabold transition-colors whitespace-nowrap ${
                     selected
-                      ? 'bg-[#2c2454] text-[#fff3a6]'
-                      : 'bg-[#fff6cf] hover:bg-[#ffebb0] text-[#5e3b09] border border-[#ebd065]'
+                      ? 'bg-[#342352] text-[#f4ecff]'
+                      : 'bg-[#f4eeff] hover:bg-[#e7dcff] text-[#4b2d80] border border-[#cfb9f5]'
                   }`}
                 >
                   {preset.label}
@@ -244,16 +244,16 @@ export const MusicWidget: React.FC = () => {
         </div>
       )}
 
-      {/* Floating bottom-left pill button matching bottom-right Keranjang button */}
+      {/* Floating bottom-left pill button matching soft purple swan theme */}
       <button
         type="button"
         onClick={handleToggle}
-        className="fixed bottom-5 left-4 sm:left-6 z-40 min-h-[54px] pl-3.5 pr-4 rounded-full bg-gradient-to-r from-[#ffe055] via-[#ffd447] to-[#ffb3c9] hover:brightness-95 text-[#2c2454] font-display font-bold text-sm flex items-center gap-2 shadow-[0_8px_24px_rgba(145,112,26,0.28)] border-2 border-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#ffe885]"
+        className="fixed bottom-5 left-4 sm:left-6 z-40 min-h-[54px] pl-3.5 pr-4 rounded-full bg-gradient-to-r from-[#f3ecff] via-[#e9d8ff] to-[#fbdcf0] hover:brightness-97 text-[#342352] font-display font-bold text-sm flex items-center gap-2 shadow-[0_8px_24px_rgba(94,61,158,0.28)] border-2 border-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#d6c2f5]"
         aria-label={isOpen ? 'Sembunyikan musik' : 'Putar musik trending'}
         aria-expanded={isOpen}
       >
         <Disc3
-          className={`w-5 h-5 text-[#c4366b] ${
+          className={`w-5 h-5 text-[#9c3870] ${
             hasActivated ? 'motion-safe:animate-[spin_6s_linear_infinite]' : ''
           }`}
         />

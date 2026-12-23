@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Award,
   CheckCircle2,
   Copy,
   Database,
+  Eye,
+  EyeOff,
   KeyRound,
   LogOut,
   Minus,
   Pencil,
+  Percent,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -20,42 +25,42 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
+  DEFAULT_DISCOUNT_INFO,
   PRODUCTS as DEFAULT_PRODUCTS,
-  VOUCHERS as DEFAULT_VOUCHERS,
   type CloudLoyaltyCard,
+  type DiscountInfoSetting,
+  type Product,
+  type ProductAddon,
   type ProductCategory,
   type ProductVariant,
 } from '../data';
 import {
   addAuthorizedAdminUid,
   checkIsAuthorizedAdmin,
-  deleteFlashSaleFromFirestore,
   deleteLoyaltyCardFromFirestore,
   deleteProductFromFirestore,
-  deleteVoucherFromFirestore,
   fetchAdminsList,
-  fetchAllFlashSalesForAdmin,
   fetchAllLoyaltyCardsForAdmin,
   fetchAllProductsForAdmin,
-  fetchAllVouchersForAdmin,
+  fetchDiscountInfo,
+  formatFriendlyFirestoreError,
   isValidFirebaseUid,
   OWNER_ADMIN_EMAIL,
   registerAdminWithEmail,
   removeAuthorizedAdminUid,
-  saveFlashSaleToFirestore,
+  saveDiscountInfoToFirestore,
   saveProductToFirestore,
-  saveVoucherToFirestore,
   seedInitialCatalogToFirestore,
   signInAdminWithEmail,
   signInAdminWithGoogle,
   signOutAdmin,
   slugifySafeId,
   subscribeOwnAdminStatus,
+  swapProductsSortOrderInFirestore,
+  toggleProductActiveInFirestore,
   upsertLoyaltyCardInFirestore,
   type AdminRecord,
-  type StorefrontFlashSale,
   type StorefrontProduct,
-  type StorefrontVoucher,
 } from '../firebase';
 import {
   formatRupiahFromK,
@@ -69,11 +74,13 @@ interface AdminModalProps {
   onClose: () => void;
   user: User | null;
   authReady: boolean;
+  initialEditProduct?: Product | null;
+  onClearInitialEdit?: () => void;
   onDataChanged: () => void;
   onNotify: (msg: string) => void;
 }
 
-type AdminTab = 'products' | 'vouchers' | 'flashsales' | 'loyalty' | 'admins';
+type AdminTab = 'products' | 'discount' | 'loyalty' | 'admins';
 const PRODUCT_CATS: Array<Exclude<ProductCategory, 'Semua'>> = [
   'Streaming',
   'AI Needs',
@@ -89,6 +96,7 @@ function emptyProduct(sortOrder: number): StorefrontProduct {
     category: 'Streaming',
     subtitle: '',
     badge: '',
+    discountInfo: '',
     imageUrl: '',
     active: true,
     sortOrder,
@@ -98,48 +106,13 @@ function emptyProduct(sortOrder: number): StorefrontProduct {
   };
 }
 
-function emptyVoucher(): StorefrontVoucher {
-  return {
-    id: '',
-    code: '',
-    title: '',
-    description: '',
-    discountType: 'fixed',
-    value: 2,
-    minPurchaseK: 12,
-    stubLabel: '2K OFF',
-    active: true,
-  };
-}
-
-function toLocalDatetimeInput(isoOrDate: string | Date): string {
-  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate;
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function emptyFlashSale(): StorefrontFlashSale {
-  const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
-  return {
-    id: '',
-    productId: 'netflix',
-    productName: 'NETFLIX',
-    type: '1P2U',
-    duration: '1 Month',
-    originalPriceK: 30,
-    salePriceK: 25,
-    quota: 5,
-    endsAt: toLocalDatetimeInput(tomorrow),
-    active: true,
-  };
-}
-
 export const AdminModal: React.FC<AdminModalProps> = ({
   isOpen,
   onClose,
   user,
   authReady,
+  initialEditProduct,
+  onClearInitialEdit,
   onDataChanged,
   onNotify,
 }) => {
@@ -159,8 +132,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
   // Firestore data state
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
-  const [vouchers, setVouchers] = useState<StorefrontVoucher[]>([]);
-  const [flashSales, setFlashSales] = useState<StorefrontFlashSale[]>([]);
+  const [discountForm, setDiscountForm] = useState<DiscountInfoSetting>(
+    DEFAULT_DISCOUNT_INFO,
+  );
   const [loyaltyCards, setLoyaltyCards] = useState<CloudLoyaltyCard[]>([]);
   const [admins, setAdmins] = useState<AdminRecord[]>([]);
 
@@ -169,14 +143,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     data: StorefrontProduct;
     isNew: boolean;
   } | null>(null);
-  const [editingVoucher, setEditingVoucher] = useState<{
-    data: StorefrontVoucher;
-    isNew: boolean;
-  } | null>(null);
-  const [editingSale, setEditingSale] = useState<{
-    data: StorefrontFlashSale;
-    isNew: boolean;
-  } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Loyalty customer form state
   const [loyaltySearch, setLoyaltySearch] = useState('');
@@ -258,15 +225,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [p, v, f, l] = await Promise.all([
+      const [p, d, l] = await Promise.all([
         fetchAllProductsForAdmin(),
-        fetchAllVouchersForAdmin(),
-        fetchAllFlashSalesForAdmin(),
+        fetchDiscountInfo(),
         fetchAllLoyaltyCardsForAdmin(),
       ]);
       setProducts(p);
-      setVouchers(v);
-      setFlashSales(f);
+      if (d) setDiscountForm(d);
       setLoyaltyCards(l);
       if (isOwner) {
         const adm = await fetchAdminsList();
@@ -286,6 +251,33 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       loadAdminData();
     }
   }, [isOpen, isAdmin, isOwner]);
+
+  useEffect(() => {
+    if (!isOpen || !isAdmin || !initialEditProduct || loading) return;
+    const matchInDb = products.find((p) => p.id === initialEditProduct.id);
+    const maybeOrder = (initialEditProduct as Partial<StorefrontProduct>).sortOrder;
+    const source: StorefrontProduct = matchInDb ?? {
+      ...initialEditProduct,
+      active: true,
+      sortOrder:
+        typeof maybeOrder === 'number'
+          ? maybeOrder
+          : Math.max(0, products.length),
+    };
+    setAdminTab('products');
+    setConfirmDeleteId(null);
+    setEditingProduct({
+      data: {
+        ...source,
+        variants: source.variants.map((v) => ({
+          ...v,
+          addons: v.addons ? v.addons.map((a) => ({ ...a })) : undefined,
+        })),
+      },
+      isNew: false,
+    });
+    onClearInitialEdit?.();
+  }, [isOpen, isAdmin, loading, initialEditProduct, products, onClearInitialEdit]);
 
   const filteredProducts = useMemo(() => {
     const q = adminSearch.trim().toLowerCase();
@@ -391,13 +383,23 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setLoading(true);
     setErrorMsg(null);
     try {
-      await seedInitialCatalogToFirestore(DEFAULT_PRODUCTS, DEFAULT_VOUCHERS);
-      onNotify('15 produk & voucher awal berhasil disimpan ke Firebase! 🍯');
+      const res = await seedInitialCatalogToFirestore(DEFAULT_PRODUCTS, []);
+      if (res.addedProducts > 0) {
+        onNotify(
+          `${res.addedProducts} produk awal tersimpan permanen ke Firebase!${
+            res.skippedProducts > 0
+              ? ` (${res.skippedProducts} sudah ada, tidak ditimpa)`
+              : ''
+          }`,
+        );
+      } else {
+        onNotify('Semua data produk awal sudah ada di Firebase.');
+      }
       await loadAdminData();
       onDataChanged();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal sinkron data awal.',
+        formatFriendlyFirestoreError(err, 'Gagal sinkron data awal.'),
       );
     } finally {
       setLoading(false);
@@ -419,13 +421,13 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setErrorMsg(null);
     try {
       await saveProductToFirestore(editingProduct.data, editingProduct.isNew);
-      onNotify(`${editingProduct.data.name} tersimpan otomatis ke Firebase! ✨`);
+      onNotify(`${editingProduct.data.name} tersimpan permanen ke Firebase! ✨`);
       setEditingProduct(null);
       await loadAdminData();
       onDataChanged();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menyimpan produk.',
+        formatFriendlyFirestoreError(err, 'Gagal menyimpan produk.'),
       );
     } finally {
       setLoading(false);
@@ -437,98 +439,84 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setErrorMsg(null);
     try {
       await deleteProductFromFirestore(id);
-      onNotify(`${name} dihapus dari Firebase.`);
+      setConfirmDeleteId(null);
+      onNotify(`${name} dihapus permanen dari Firebase.`);
       await loadAdminData();
       onDataChanged();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menghapus produk.',
+        formatFriendlyFirestoreError(err, 'Gagal menghapus produk.'),
       );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSaveVoucher = async (e: React.FormEvent) => {
+  const handleToggleProductActive = async (p: StorefrontProduct) => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const nextActive = !p.active;
+      await toggleProductActiveInFirestore(p.id, nextActive);
+      onNotify(
+        nextActive
+          ? `${p.name} ditampilkan di katalog publik.`
+          : `${p.name} disembunyikan dari katalog publik.`,
+      );
+      await loadAdminData();
+      onDataChanged();
+    } catch (err) {
+      setErrorMsg(
+        formatFriendlyFirestoreError(err, 'Gagal mengubah status produk.'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMoveProduct = async (idx: number, direction: -1 | 1) => {
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= products.length) return;
+    const first = products[idx];
+    const second = products[targetIdx];
+    const firstOrder = first.sortOrder;
+    const secondOrder =
+      second.sortOrder === firstOrder
+        ? firstOrder + direction
+        : second.sortOrder;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      await swapProductsSortOrderInFirestore(
+        { id: first.id, sortOrder: firstOrder },
+        { id: second.id, sortOrder: secondOrder },
+      );
+      await loadAdminData();
+      onDataChanged();
+    } catch (err) {
+      setErrorMsg(
+        formatFriendlyFirestoreError(err, 'Gagal mengubah urutan katalog.'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveDiscountInfo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingVoucher) return;
-    if (!editingVoucher.data.code.trim() || !editingVoucher.data.title.trim()) {
-      setErrorMsg('Kode & judul voucher wajib diisi.');
+    if (!discountForm.title.trim()) {
+      setErrorMsg('Judul info discount wajib diisi.');
       return;
     }
     setLoading(true);
     setErrorMsg(null);
     try {
-      await saveVoucherToFirestore(editingVoucher.data, editingVoucher.isNew);
-      onNotify(`Voucher ${editingVoucher.data.code.toUpperCase()} tersimpan! 🎟️`);
-      setEditingVoucher(null);
-      await loadAdminData();
+      await saveDiscountInfoToFirestore(discountForm);
+      onNotify('Info discount tersimpan permanen di katalog!');
       onDataChanged();
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menyimpan voucher.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDeleteVoucher = async (id: string, code: string) => {
-    setLoading(true);
-    try {
-      await deleteVoucherFromFirestore(id);
-      onNotify(`Voucher ${code} dihapus.`);
-      await loadAdminData();
-      onDataChanged();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menghapus voucher.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSaveFlashSale = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingSale) return;
-    if (!editingSale.data.productName.trim()) {
-      setErrorMsg('Nama produk flash sale wajib diisi.');
-      return;
-    }
-    setLoading(true);
-    setErrorMsg(null);
-    try {
-      const endsAtIso = editingSale.data.endsAt.includes('Z')
-        ? editingSale.data.endsAt
-        : new Date(editingSale.data.endsAt).toISOString();
-      await saveFlashSaleToFirestore(
-        { ...editingSale.data, endsAt: endsAtIso },
-        editingSale.isNew,
-      );
-      onNotify(`Flash sale ${editingSale.data.productName} tersimpan! ⚡`);
-      setEditingSale(null);
-      await loadAdminData();
-      onDataChanged();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menyimpan flash sale.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDeleteFlashSale = async (id: string) => {
-    setLoading(true);
-    try {
-      await deleteFlashSaleFromFirestore(id);
-      onNotify('Item flash sale dihapus.');
-      await loadAdminData();
-      onDataChanged();
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Gagal menghapus flash sale.',
+        formatFriendlyFirestoreError(err, 'Gagal menyimpan info discount.'),
       );
     } finally {
       setLoading(false);
@@ -576,6 +564,61 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     setEditingProduct({
       ...editingProduct,
       data: { ...editingProduct.data, variants: next },
+    });
+  };
+
+  const updateVariantAddon = (
+    variantIdx: number,
+    addonIdx: number,
+    patch: Partial<ProductAddon>,
+  ) => {
+    if (!editingProduct) return;
+    const nextVariants = [...editingProduct.data.variants];
+    const currentAddons = [...(nextVariants[variantIdx].addons ?? [])];
+    currentAddons[addonIdx] = { ...currentAddons[addonIdx], ...patch };
+    nextVariants[variantIdx] = {
+      ...nextVariants[variantIdx],
+      addons: currentAddons,
+    };
+    setEditingProduct({
+      ...editingProduct,
+      data: { ...editingProduct.data, variants: nextVariants },
+    });
+  };
+
+  const addVariantAddon = (variantIdx: number) => {
+    if (!editingProduct) return;
+    const nextVariants = [...editingProduct.data.variants];
+    const currentAddons = [...(nextVariants[variantIdx].addons ?? [])];
+    if (currentAddons.length >= 5) return;
+    currentAddons.push({
+      id: `addon-${Date.now()}`,
+      label: '',
+      priceK: 2,
+    });
+    nextVariants[variantIdx] = {
+      ...nextVariants[variantIdx],
+      addons: currentAddons,
+    };
+    setEditingProduct({
+      ...editingProduct,
+      data: { ...editingProduct.data, variants: nextVariants },
+    });
+  };
+
+  const removeVariantAddon = (variantIdx: number, addonIdx: number) => {
+    if (!editingProduct) return;
+    const nextVariants = [...editingProduct.data.variants];
+    const nextAddons = (nextVariants[variantIdx].addons ?? []).filter(
+      (_, i) => i !== addonIdx,
+    );
+    nextVariants[variantIdx] = {
+      ...nextVariants[variantIdx],
+      addons: nextAddons.length > 0 ? nextAddons : undefined,
+    };
+    setEditingProduct({
+      ...editingProduct,
+      data: { ...editingProduct.data, variants: nextVariants },
     });
   };
 
@@ -641,8 +684,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   Login Admin Kedai Cwiyo
                 </h3>
                 <p className="text-xs text-[#5b5282] leading-relaxed">
-                  Kelola pricelist, voucher, & flash sale tersimpan otomatis di
-                  Firebase UID. Pemilik utama:{' '}
+                  Kelola pricelist, info discount, & loyalty card tersimpan
+                  otomatis di Firebase UID. Pemilik utama:{' '}
                   <strong>{OWNER_ADMIN_EMAIL}</strong>.
                 </p>
               </div>
@@ -851,12 +894,9 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       icon: <Tag className="w-3.5 h-3.5" />,
                     },
                     {
-                      id: 'vouchers',
-                      label: `Voucher (${vouchers.length})`,
-                    },
-                    {
-                      id: 'flashsales',
-                      label: `Flash Sale (${flashSales.length})`,
+                      id: 'discount',
+                      label: 'Info Discount',
+                      icon: <Percent className="w-3.5 h-3.5" />,
                     },
                     {
                       id: 'loyalty',
@@ -880,8 +920,6 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       onClick={() => {
                         setAdminTab(t.id);
                         setEditingProduct(null);
-                        setEditingVoucher(null);
-                        setEditingSale(null);
                       }}
                       className={`min-h-[40px] px-4 rounded-full text-xs sm:text-[13px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-all ${
                         active
@@ -908,9 +946,8 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                       Database Firebase masih kosong
                     </p>
                     <p className="text-xs text-[#5b5282]">
-                      Klik sekali untuk menyalin 15 aplikasi awal + voucher{' '}
-                      <strong>CWIYO2K</strong> ke Firebase agar bisa diedit
-                      otomatis.
+                      Klik sekali untuk menyalin 15 aplikasi awal ke Firebase
+                      agar bisa diedit otomatis.
                     </p>
                     <button
                       type="button"
@@ -925,9 +962,29 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   </div>
                 )}
 
-              {/* === TAB 1: PRODUCTS LIST (matching IMG_0029) === */}
+              {/* === TAB 1: PRODUCTS LIST === */}
               {adminTab === 'products' && !editingProduct && (
                 <div className="space-y-3">
+                  {/* Info permanent save status */}
+                  {products.length > 0 && (
+                    <div className="rounded-2xl bg-[#f5f0ff] border border-[#ddd0f8] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#4c3a78]">
+                      <span>
+                        Semua edit & tambah APK tersimpan permanen di Firebase
+                        dan langsung tampil ke semua pengunjung.
+                      </span>
+                      {products.length < DEFAULT_PRODUCTS.length && (
+                        <button
+                          type="button"
+                          onClick={handleSeedCatalog}
+                          disabled={loading}
+                          className="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-[#cbb4f2] text-[#5e3d9e] font-bold hover:bg-[#efe6ff] disabled:opacity-60"
+                        >
+                          + Data awal
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {/* Search input */}
                   <div className="relative">
                     <Search className="w-4 h-4 text-[#7c3aed] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -943,12 +1000,17 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   {/* Full-width gradient + Tambah APK Baru CTA */}
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setConfirmDeleteId(null);
+                      const maxSort = products.reduce(
+                        (max, item) => Math.max(max, item.sortOrder),
+                        -1,
+                      );
                       setEditingProduct({
-                        data: emptyProduct(products.length),
+                        data: emptyProduct(maxSort + 1),
                         isNew: true,
-                      })
-                    }
+                      });
+                    }}
                     className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#ff4d9e] via-[#c656f2] to-[#8d5cf6] hover:brightness-95 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(198,86,242,0.28)] transition-all"
                   >
                     <Plus className="w-4 h-4" />
@@ -957,17 +1019,19 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
                   {/* Product cards */}
                   <div className="space-y-2.5">
-                    {filteredProducts.map((p) => {
+                    {filteredProducts.map((p, idx) => {
                       const minPrice =
                         p.variants.length > 0
                           ? Math.min(...p.variants.map((v) => v.priceK))
                           : 0;
+                      const isConfirmingDelete = confirmDeleteId === p.id;
+                      const canReorder = !adminSearch.trim();
                       return (
                         <div
                           key={p.id}
-                          className="rounded-2xl bg-white border border-[#e3d7fb] p-3 flex items-center justify-between gap-3 hover:border-[#c3aef5] transition-colors"
+                          className="rounded-2xl bg-white border border-[#e3d7fb] p-3 flex items-center justify-between gap-2.5 hover:border-[#c3aef5] transition-colors"
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <AppIcon
                               productId={p.id}
                               productName={p.name}
@@ -975,7 +1039,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                               size="sm"
                             />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className="font-display text-sm sm:text-[15px] font-bold text-[#2c2454] truncate">
                                   {p.name}
                                 </p>
@@ -990,37 +1054,105 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                                 </span>
                               </div>
                               <p className="text-xs font-semibold text-[#6d3fc4] truncate tabular-nums">
-                                {p.category} · READY ·{' '}
-                                {formatRupiahFromK(minPrice)}
+                                {p.category} · {formatRupiahFromK(minPrice)} ·{' '}
+                                {p.variants.length} varian
+                                {p.discountInfo ? ` · ${p.discountInfo}` : ''}
                               </p>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0">
+                            {canReorder && (
+                              <div className="flex flex-col gap-0.5 mr-0.5">
+                                <button
+                                  type="button"
+                                  disabled={loading || idx === 0}
+                                  onClick={() => handleMoveProduct(idx, -1)}
+                                  className="w-6 h-5 rounded-md bg-[#f5f0ff] hover:bg-[#e5d8fb] text-[#5b3fa6] flex items-center justify-center disabled:opacity-30"
+                                  aria-label={`Naikkan urutan ${p.name}`}
+                                  title="Geser ke atas"
+                                >
+                                  <ArrowUp className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    loading || idx === products.length - 1
+                                  }
+                                  onClick={() => handleMoveProduct(idx, 1)}
+                                  className="w-6 h-5 rounded-md bg-[#f5f0ff] hover:bg-[#e5d8fb] text-[#5b3fa6] flex items-center justify-center disabled:opacity-30"
+                                  aria-label={`Turunkan urutan ${p.name}`}
+                                  title="Geser ke bawah"
+                                >
+                                  <ArrowDown className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
                             <button
                               type="button"
-                              onClick={() =>
+                              disabled={loading}
+                              onClick={() => handleToggleProductActive(p)}
+                              className="min-w-[34px] min-h-[36px] rounded-xl bg-[#f7f4ff] hover:bg-[#ece4ff] text-[#5b3fa6] flex items-center justify-center transition-colors disabled:opacity-50"
+                              aria-label={
+                                p.active
+                                  ? `Sembunyikan ${p.name}`
+                                  : `Tampilkan ${p.name}`
+                              }
+                              title={
+                                p.active
+                                  ? 'Sembunyikan dari katalog'
+                                  : 'Tampilkan di katalog'
+                              }
+                            >
+                              {p.active ? (
+                                <Eye className="w-3.5 h-3.5" />
+                              ) : (
+                                <EyeOff className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
                                 setEditingProduct({
                                   data: {
                                     ...p,
-                                    variants: p.variants.map((v) => ({ ...v })),
+                                    variants: p.variants.map((v) => ({
+                                      ...v,
+                                      addons: v.addons
+                                        ? v.addons.map((a) => ({ ...a }))
+                                        : undefined,
+                                    })),
                                   },
                                   isNew: false,
-                                })
-                              }
-                              className="min-w-[38px] min-h-[38px] rounded-xl bg-[#f3efff] hover:bg-[#e7dfff] text-[#5b3fa6] flex items-center justify-center transition-colors"
+                                });
+                              }}
+                              className="min-w-[34px] min-h-[36px] rounded-xl bg-[#f3efff] hover:bg-[#e7dfff] text-[#5b3fa6] flex items-center justify-center transition-colors"
                               aria-label={`Edit ${p.name}`}
+                              title={`Edit ${p.name}`}
                             >
-                              <Pencil className="w-4 h-4" />
+                              <Pencil className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteProduct(p.id, p.name)}
-                              className="min-w-[38px] min-h-[38px] rounded-xl bg-[#fff0f3] hover:bg-[#ffe1e8] text-[#dc2626] flex items-center justify-center transition-colors"
-                              aria-label={`Hapus ${p.name}`}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {isConfirmingDelete ? (
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() => handleDeleteProduct(p.id, p.name)}
+                                className="min-h-[36px] px-2.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[11px] font-bold transition-colors disabled:opacity-60"
+                              >
+                                Yakin?
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(p.id)}
+                                className="min-w-[34px] min-h-[36px] rounded-xl bg-[#fff0f3] hover:bg-[#ffe1e8] text-[#dc2626] flex items-center justify-center transition-colors"
+                                aria-label={`Hapus ${p.name}`}
+                                title={`Hapus ${p.name}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -1043,9 +1175,18 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                         imageUrl={editingProduct.data.imageUrl}
                         size="sm"
                       />
-                      <h3 className="font-display text-base font-bold text-[#2c2454] truncate">
-                        {editingProduct.isNew ? 'Tambah APK Baru' : 'Edit APK'}
-                      </h3>
+                      <div className="min-w-0">
+                        <h3 className="font-display text-base font-bold text-[#2c2454] truncate">
+                          {editingProduct.isNew
+                            ? 'Tambah APK Baru'
+                            : `Edit ${editingProduct.data.name || 'APK'}`}
+                        </h3>
+                        <p className="text-[11px] font-semibold text-[#6f5a91] truncate">
+                          {editingProduct.isNew
+                            ? 'Akan disimpan permanen ke katalog Firebase'
+                            : 'Perubahan otomatis tersimpan permanen di Firebase'}
+                        </p>
+                      </div>
                     </div>
                     <button
                       type="button"
@@ -1059,6 +1200,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <input
                       type="text"
+                      maxLength={60}
                       value={editingProduct.data.name}
                       onChange={(e) => {
                         const name = e.target.value;
@@ -1101,6 +1243,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </select>
                     <input
                       type="text"
+                      maxLength={100}
                       value={editingProduct.data.subtitle ?? ''}
                       onChange={(e) =>
                         setEditingProduct({
@@ -1116,6 +1259,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     />
                     <input
                       type="text"
+                      maxLength={24}
                       value={editingProduct.data.badge ?? ''}
                       onChange={(e) =>
                         setEditingProduct({
@@ -1131,12 +1275,61 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     />
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="block text-[11px] font-bold text-[#5b5282]">
+                        Info Discount Produk (opsional, ganti manual)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={editingProduct.data.discountInfo ?? ''}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            data: {
+                              ...editingProduct.data,
+                              discountInfo: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Contoh: Diskon 10% / Hemat 5K"
+                        className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-xs font-semibold"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-[#5b5282]">
+                        Urutan Tampil
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10000}
+                        value={editingProduct.data.sortOrder}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            data: {
+                              ...editingProduct.data,
+                              sortOrder: Math.max(
+                                0,
+                                Math.round(Number(e.target.value) || 0),
+                              ),
+                            },
+                          })
+                        }
+                        className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-xs font-bold tabular-nums"
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-1">
                     <label className="block text-[11px] font-bold text-[#5b5282]">
                       URL Foto / Logo Produk (opsional)
                     </label>
                     <input
                       type="url"
+                      maxLength={500}
                       value={editingProduct.data.imageUrl ?? ''}
                       onChange={(e) =>
                         setEditingProduct({
@@ -1170,7 +1363,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     Tampilkan (Live) di katalog publik
                   </label>
 
-                  <div className="space-y-2 border-t border-dashed border-[#d9ccf7] pt-3">
+                  <div className="space-y-2.5 border-t border-dashed border-[#d9ccf7] pt-3">
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-bold text-[#2c2454]">
                         Varian Paket (harga dalam ribuan K)
@@ -1203,57 +1396,133 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     {editingProduct.data.variants.map((v, idx) => (
                       <div
                         key={v.id || idx}
-                        className="grid grid-cols-12 gap-1.5 items-center"
+                        className="rounded-xl bg-white border border-[#e3d7fb] p-2.5 space-y-2"
                       >
-                        <input
-                          type="text"
-                          value={v.type}
-                          onChange={(e) =>
-                            updateVariantField(idx, { type: e.target.value })
-                          }
-                          placeholder="Tipe"
-                          className="col-span-4 min-h-[36px] px-2 rounded-lg bg-white border border-[#d9ccf7] text-xs font-semibold"
-                        />
-                        <input
-                          type="text"
-                          value={v.duration}
-                          onChange={(e) =>
-                            updateVariantField(idx, { duration: e.target.value })
-                          }
-                          placeholder="Durasi"
-                          className="col-span-4 min-h-[36px] px-2 rounded-lg bg-white border border-[#d9ccf7] text-xs font-semibold"
-                        />
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          value={v.priceK}
-                          onChange={(e) =>
-                            updateVariantField(idx, {
-                              priceK: Number(e.target.value),
-                            })
-                          }
-                          placeholder="K"
-                          className="col-span-3 min-h-[36px] px-2 rounded-lg bg-white border border-[#d9ccf7] text-xs font-bold tabular-nums"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditingProduct({
-                              ...editingProduct,
-                              data: {
-                                ...editingProduct.data,
-                                variants: editingProduct.data.variants.filter(
-                                  (_, i) => i !== idx,
-                                ),
-                              },
-                            })
-                          }
-                          className="col-span-1 min-h-[36px] rounded-lg text-[#dc2626] hover:bg-[#ffeef5] flex items-center justify-center"
-                          aria-label="Hapus varian"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="grid grid-cols-12 gap-1.5 items-center">
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={v.type}
+                            onChange={(e) =>
+                              updateVariantField(idx, { type: e.target.value })
+                            }
+                            placeholder="Tipe (Sharing)"
+                            className="col-span-4 min-h-[36px] px-2 rounded-lg bg-[#faf8ff] border border-[#d9ccf7] text-xs font-semibold"
+                          />
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={v.duration}
+                            onChange={(e) =>
+                              updateVariantField(idx, {
+                                duration: e.target.value,
+                              })
+                            }
+                            placeholder="Durasi (1 Month)"
+                            className="col-span-4 min-h-[36px] px-2 rounded-lg bg-[#faf8ff] border border-[#d9ccf7] text-xs font-semibold"
+                          />
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            value={v.priceK}
+                            onChange={(e) =>
+                              updateVariantField(idx, {
+                                priceK:
+                                  e.target.value === ''
+                                    ? 0
+                                    : Number(e.target.value),
+                              })
+                            }
+                            placeholder="K"
+                            className="col-span-3 min-h-[36px] px-2 rounded-lg bg-[#faf8ff] border border-[#d9ccf7] text-xs font-bold tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingProduct({
+                                ...editingProduct,
+                                data: {
+                                  ...editingProduct.data,
+                                  variants: editingProduct.data.variants.filter(
+                                    (_, i) => i !== idx,
+                                  ),
+                                },
+                              })
+                            }
+                            className="col-span-1 min-h-[36px] rounded-lg text-[#dc2626] hover:bg-[#ffeef5] flex items-center justify-center"
+                            aria-label="Hapus varian"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={v.note ?? ''}
+                            onChange={(e) =>
+                              updateVariantField(idx, { note: e.target.value })
+                            }
+                            placeholder="Catatan varian (opsional)"
+                            className="flex-1 min-h-[32px] px-2.5 rounded-lg bg-[#faf8ff] border border-[#e6dcfa] text-[11px] font-medium"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => addVariantAddon(idx)}
+                            className="text-[11px] font-bold text-[#7c3aed] hover:underline whitespace-nowrap shrink-0"
+                          >
+                            + Add-on
+                          </button>
+                        </div>
+
+                        {v.addons && v.addons.length > 0 && (
+                          <div className="space-y-1.5 pl-2 border-l-2 border-[#e3d7fb]">
+                            {v.addons.map((addon, addonIdx) => (
+                              <div
+                                key={addon.id || addonIdx}
+                                className="flex items-center gap-1.5"
+                              >
+                                <input
+                                  type="text"
+                                  maxLength={30}
+                                  value={addon.label}
+                                  onChange={(e) =>
+                                    updateVariantAddon(idx, addonIdx, {
+                                      label: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Nama add-on (mis. Designer)"
+                                  className="flex-1 min-h-[30px] px-2 rounded-lg bg-white border border-[#d9ccf7] text-[11px] font-semibold"
+                                />
+                                <input
+                                  type="number"
+                                  step="0.5"
+                                  min="0"
+                                  value={addon.priceK}
+                                  onChange={(e) =>
+                                    updateVariantAddon(idx, addonIdx, {
+                                      priceK: Number(e.target.value) || 0,
+                                    })
+                                  }
+                                  placeholder="+K"
+                                  className="w-16 min-h-[30px] px-2 rounded-lg bg-white border border-[#d9ccf7] text-[11px] font-bold tabular-nums"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    removeVariantAddon(idx, addonIdx)
+                                  }
+                                  className="min-w-[26px] min-h-[30px] rounded-lg text-[#dc2626] hover:bg-[#ffeef5] flex items-center justify-center"
+                                  aria-label="Hapus add-on"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1263,509 +1532,112 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     disabled={loading}
                     className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-[#ff4d9e] via-[#c656f2] to-[#8d5cf6] text-white font-display text-sm font-bold disabled:opacity-60"
                   >
-                    {loading ? 'Menyimpan...' : 'Simpan ke Firebase'}
+                    {loading
+                      ? 'Menyimpan permanen...'
+                      : 'Simpan Permanen ke Firebase'}
                   </button>
                 </form>
               )}
 
-              {/* === TAB 2: VOUCHERS === */}
-              {adminTab === 'vouchers' && !editingVoucher && (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingVoucher({
-                        data: emptyVoucher(),
-                        isNew: true,
-                      })
-                    }
-                    className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-[#ff4d9e] via-[#c656f2] to-[#8d5cf6] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah Voucher Baru</span>
-                  </button>
-
-                  {vouchers.length === 0 ? (
-                    <p className="text-center text-xs text-[#665c96] py-6">
-                      Belum ada voucher tersimpan di Firebase.
-                    </p>
-                  ) : (
-                    vouchers.map((v) => (
-                      <div
-                        key={v.id}
-                        className="rounded-2xl bg-white border border-[#e3d7fb] p-3 flex items-center justify-between gap-2"
-                      >
-                        <div>
-                          <p className="font-display text-sm font-bold text-[#2c2454] flex items-center gap-2">
-                            <span>
-                              {v.code} · {v.title}
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                                v.active
-                                  ? 'bg-[#dcfce7] text-[#15803d]'
-                                  : 'bg-[#fef3c7] text-[#92400e]'
-                              }`}
-                            >
-                              {v.active ? 'Live' : 'Off'}
-                            </span>
-                          </p>
-                          <p className="text-xs text-[#6d3fc4]">
-                            {v.description}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingVoucher({ data: { ...v }, isNew: false })
-                            }
-                            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#f3efff] text-[#5b3fa6] flex items-center justify-center"
-                            aria-label={`Edit ${v.code}`}
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteVoucher(v.id, v.code)}
-                            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#fff0f3] text-[#dc2626] flex items-center justify-center"
-                            aria-label={`Hapus ${v.code}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {adminTab === 'vouchers' && editingVoucher && (
+              {/* === TAB 2: INFO DISCOUNT MANUAL === */}
+              {adminTab === 'discount' && (
                 <form
-                  onSubmit={handleSaveVoucher}
-                  className="space-y-2.5 bg-[#faf8ff] rounded-2xl border border-[#d9ccf7] p-4"
+                  onSubmit={handleSaveDiscountInfo}
+                  className="space-y-3 bg-[#faf8ff] rounded-2xl border border-[#d9ccf7] p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-base font-bold text-[#2c2454]">
-                      {editingVoucher.isNew ? 'Tambah Voucher' : 'Edit Voucher'}
+                  <div className="space-y-0.5">
+                    <h3 className="font-display text-base font-bold text-[#2c2454] flex items-center gap-1.5">
+                      <Percent className="w-4 h-4 text-[#9c3870]" />
+                      <span>Informasi Discount Pricelist</span>
                     </h3>
-                    <button
-                      type="button"
-                      onClick={() => setEditingVoucher(null)}
-                      className="text-xs font-bold text-[#c4366b]"
-                    >
-                      Batal
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <input
-                      type="text"
-                      value={editingVoucher.data.code}
-                      onChange={(e) =>
-                        setEditingVoucher({
-                          ...editingVoucher,
-                          data: {
-                            ...editingVoucher.data,
-                            code: e.target.value.toUpperCase(),
-                          },
-                        })
-                      }
-                      placeholder="KODE (mis. CWIYO2K)"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-bold uppercase"
-                      required
-                    />
-                    <input
-                      type="text"
-                      value={editingVoucher.data.stubLabel ?? ''}
-                      onChange={(e) =>
-                        setEditingVoucher({
-                          ...editingVoucher,
-                          data: {
-                            ...editingVoucher.data,
-                            stubLabel: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Label kanan (2K OFF)"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={editingVoucher.data.title}
-                    onChange={(e) =>
-                      setEditingVoucher({
-                        ...editingVoucher,
-                        data: { ...editingVoucher.data, title: e.target.value },
-                      })
-                    }
-                    placeholder="Judul (mis. Potongan Rp2.000)"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                    required
-                  />
-                  <input
-                    type="text"
-                    value={editingVoucher.data.description}
-                    onChange={(e) =>
-                      setEditingVoucher({
-                        ...editingVoucher,
-                        data: {
-                          ...editingVoucher.data,
-                          description: e.target.value,
-                        },
-                      })
-                    }
-                    placeholder="Deskripsi (mis. Min. belanja Rp12.000)"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                  />
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      value={editingVoucher.data.discountType}
-                      onChange={(e) =>
-                        setEditingVoucher({
-                          ...editingVoucher,
-                          data: {
-                            ...editingVoucher.data,
-                            discountType: e.target.value as 'fixed' | 'percent',
-                          },
-                        })
-                      }
-                      className="min-h-[40px] px-2 rounded-xl bg-white border border-[#d9ccf7] text-xs font-bold"
-                    >
-                      <option value="fixed">Nominal (K)</option>
-                      <option value="percent">Persen (%)</option>
-                    </select>
-                    <input
-                      type="number"
-                      min="1"
-                      value={editingVoucher.data.value}
-                      onChange={(e) =>
-                        setEditingVoucher({
-                          ...editingVoucher,
-                          data: {
-                            ...editingVoucher.data,
-                            value: Number(e.target.value),
-                          },
-                        })
-                      }
-                      placeholder="Nilai"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-xs font-bold"
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      value={editingVoucher.data.minPurchaseK}
-                      onChange={(e) =>
-                        setEditingVoucher({
-                          ...editingVoucher,
-                          data: {
-                            ...editingVoucher.data,
-                            minPurchaseK: Number(e.target.value),
-                          },
-                        })
-                      }
-                      placeholder="Min (K)"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-xs font-bold"
-                    />
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-bold text-[#2c2454]">
-                    <input
-                      type="checkbox"
-                      checked={editingVoucher.data.active}
-                      onChange={(e) =>
-                        setEditingVoucher({
-                          ...editingVoucher,
-                          data: {
-                            ...editingVoucher.data,
-                            active: e.target.checked,
-                          },
-                        })
-                      }
-                      className="w-4 h-4 accent-[#8d5cf6]"
-                    />
-                    Aktifkan voucher ini
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-[#ff4d9e] via-[#c656f2] to-[#8d5cf6] text-white font-display text-sm font-bold"
-                  >
-                    Simpan Voucher
-                  </button>
-                </form>
-              )}
-
-              {/* === TAB 3: FLASH SALES === */}
-              {adminTab === 'flashsales' && !editingSale && (
-                <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingSale({
-                        data: emptyFlashSale(),
-                        isNew: true,
-                      })
-                    }
-                    className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-[#ff4d9e] via-[#c656f2] to-[#8d5cf6] text-white text-sm font-bold inline-flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah Flash Sale</span>
-                  </button>
-
-                  {flashSales.length === 0 ? (
-                    <p className="text-center text-xs text-[#665c96] py-6">
-                      Belum ada promo flash sale tersimpan.
+                    <p className="text-xs text-[#5b5282] leading-relaxed">
+                      Teks ini tampil di bagian atas katalog. Ganti kapan saja
+                      secara manual, lalu tekan Simpan.
                     </p>
-                  ) : (
-                    flashSales.map((fs) => (
-                      <div
-                        key={fs.id}
-                        className="rounded-2xl bg-white border border-[#e3d7fb] p-3 flex items-center justify-between gap-2"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <AppIcon productId={fs.productId} size="sm" />
-                          <div className="min-w-0">
-                            <p className="font-display text-sm font-bold text-[#2c2454] truncate flex items-center gap-1.5">
-                              <span className="truncate">
-                                {fs.productName} · {fs.salePriceK}K
-                              </span>
-                              <span className="text-xs line-through text-[#8c83b3] shrink-0">
-                                {fs.originalPriceK}K
-                              </span>
-                              <span
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
-                                  fs.active
-                                    ? 'bg-[#dcfce7] text-[#15803d]'
-                                    : 'bg-[#fef3c7] text-[#92400e]'
-                                }`}
-                              >
-                                {fs.active ? 'Live' : 'Off'}
-                              </span>
-                            </p>
-                            <p className="text-xs text-[#6d3fc4] truncate">
-                              {fs.type} · {fs.duration} · Kuota {fs.quota}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingSale({
-                                data: {
-                                  ...fs,
-                                  endsAt: toLocalDatetimeInput(fs.endsAt),
-                                },
-                                isNew: false,
-                              })
-                            }
-                            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#f3efff] text-[#5b3fa6] flex items-center justify-center"
-                            aria-label={`Edit flash sale ${fs.productName}`}
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteFlashSale(fs.id)}
-                            className="min-w-[38px] min-h-[38px] rounded-xl bg-[#fff0f3] text-[#dc2626] flex items-center justify-center"
-                            aria-label={`Hapus flash sale ${fs.productName}`}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-
-              {adminTab === 'flashsales' && editingSale && (
-                <form
-                  onSubmit={handleSaveFlashSale}
-                  className="space-y-2.5 bg-[#faf8ff] rounded-2xl border border-[#d9ccf7] p-4"
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-base font-bold text-[#2c2454]">
-                      {editingSale.isNew
-                        ? 'Tambah Flash Sale'
-                        : 'Edit Flash Sale'}
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setEditingSale(null)}
-                      className="text-xs font-bold text-[#c4366b]"
-                    >
-                      Batal
-                    </button>
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-bold text-[#5b5282] mb-1">
-                      Pilih cepat ikon & produk
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#5b5282]">
+                      Judul Info Discount
                     </label>
-                    <select
-                      value={editingSale.data.productId}
-                      onChange={(e) => {
-                        const chosenId = e.target.value;
-                        const catalogSource =
-                          products.length > 0 ? products : DEFAULT_PRODUCTS;
-                        const match = catalogSource.find(
-                          (item) => item.id === chosenId,
-                        );
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            productId: chosenId,
-                            productName: match
-                              ? match.name
-                              : editingSale.data.productName,
-                          },
-                        });
-                      }}
+                    <input
+                      type="text"
+                      maxLength={80}
+                      value={discountForm.title}
+                      onChange={(e) =>
+                        setDiscountForm({
+                          ...discountForm,
+                          title: e.target.value,
+                        })
+                      }
+                      placeholder="Contoh: Info Discount Pricelist"
                       className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                    >
-                      {(products.length > 0 ? products : DEFAULT_PRODUCTS).map(
-                        (item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name} ({item.category})
-                          </option>
-                        ),
-                      )}
-                    </select>
+                      required
+                    />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#5b5282]">
+                      Sorotan Singkat (opsional)
+                    </label>
                     <input
                       type="text"
-                      value={editingSale.data.productName}
+                      maxLength={40}
+                      value={discountForm.highlight ?? ''}
                       onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            productName: e.target.value,
-                          },
+                        setDiscountForm({
+                          ...discountForm,
+                          highlight: e.target.value,
                         })
                       }
-                      placeholder="Nama produk"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                      required
-                    />
-                    <input
-                      type="text"
-                      value={editingSale.data.type}
-                      onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: { ...editingSale.data, type: e.target.value },
-                        })
-                      }
-                      placeholder="Tipe"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                      required
-                    />
-                    <input
-                      type="text"
-                      value={editingSale.data.duration}
-                      onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            duration: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="Durasi"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                      required
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      value={editingSale.data.quota}
-                      onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            quota: Number(e.target.value),
-                          },
-                        })
-                      }
-                      placeholder="Kuota"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      value={editingSale.data.originalPriceK}
-                      onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            originalPriceK: Number(e.target.value),
-                          },
-                        })
-                      }
-                      placeholder="Harga normal (K)"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                    />
-                    <input
-                      type="number"
-                      min="1"
-                      value={editingSale.data.salePriceK}
-                      onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            salePriceK: Number(e.target.value),
-                          },
-                        })
-                      }
-                      placeholder="Harga promo (K)"
-                      className="min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
+                      placeholder="Contoh: Diskon s/d 15% / Akhir Bulan"
+                      className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
                     />
                   </div>
-                  <input
-                    type="datetime-local"
-                    value={editingSale.data.endsAt}
-                    onChange={(e) =>
-                      setEditingSale({
-                        ...editingSale,
-                        data: { ...editingSale.data, endsAt: e.target.value },
-                      })
-                    }
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold"
-                    required
-                  />
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#5b5282]">
+                      Detail Pesan Diskon
+                    </label>
+                    <textarea
+                      rows={4}
+                      maxLength={300}
+                      value={discountForm.message}
+                      onChange={(e) =>
+                        setDiscountForm({
+                          ...discountForm,
+                          message: e.target.value,
+                        })
+                      }
+                      placeholder="Tulis info diskon manual di sini (mis. Netflix 1M diskon 3K, pembelian bundle 2 APK hemat 5K, dst.)..."
+                      className="w-full px-3 py-2.5 rounded-xl bg-white border border-[#d9ccf7] text-sm font-semibold resize-none"
+                    />
+                    <p className="text-[11px] text-[#7a6b9e] text-right tabular-nums">
+                      {discountForm.message.length}/300
+                    </p>
+                  </div>
+
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-[#2c2454]">
                     <input
                       type="checkbox"
-                      checked={editingSale.data.active}
+                      checked={discountForm.enabled}
                       onChange={(e) =>
-                        setEditingSale({
-                          ...editingSale,
-                          data: {
-                            ...editingSale.data,
-                            active: e.target.checked,
-                          },
+                        setDiscountForm({
+                          ...discountForm,
+                          enabled: e.target.checked,
                         })
                       }
                       className="w-4 h-4 accent-[#8d5cf6]"
                     />
-                    Aktifkan (Live) flash sale ini
+                    Tampilkan kartu Info Discount di halaman katalog
                   </label>
+
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full min-h-[44px] rounded-2xl bg-gradient-to-r from-[#ff4d9e] via-[#c656f2] to-[#8d5cf6] text-white font-display text-sm font-bold"
+                    className="w-full min-h-[46px] rounded-2xl bg-gradient-to-r from-[#cf69a6] via-[#a667db] to-[#7476e0] text-white font-display text-sm font-bold disabled:opacity-60"
                   >
-                    Simpan Flash Sale
+                    {loading ? 'Menyimpan...' : 'Simpan Info Discount'}
                   </button>
                 </form>
               )}

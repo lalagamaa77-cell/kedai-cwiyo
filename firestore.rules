@@ -39,11 +39,12 @@ service cloud.firestore {
 
     function isValidProduct(data) {
       return data.keys().hasAll(['name', 'category', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'category', 'subtitle', 'badge', 'imageUrl', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'subtitle', 'badge', 'discountInfo', 'imageUrl', 'active', 'sortOrder', 'variants', 'ownerId', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.category in ['Streaming', 'AI Needs', 'Music', 'Editing', 'Education']
         && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 100))
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
+        && (!('discountInfo' in data) || (data.discountInfo is string && data.discountInfo.size() <= 60))
         && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && data.imageUrl.matches('^(https://|/assets/).+')))
         && data.active is bool
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
@@ -115,7 +116,7 @@ service cloud.firestore {
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'subtitle', 'badge', 'imageUrl', 'active', 'sortOrder', 'variants', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'subtitle', 'badge', 'discountInfo', 'imageUrl', 'active', 'sortOrder', 'variants', 'updatedAt'])
         && isAdmin();
       allow delete: if isSignedIn() && isValidId(productId) && isAdmin();
     }
@@ -263,6 +264,37 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'stampCount', 'lastNote', 'history', 'updatedBy', 'updatedAt'])
         && isAdmin();
       allow delete: if isSignedIn() && isValidPhoneId(phoneId) && isAdmin();
+    }
+
+    function isValidStoreSetting(data) {
+      return data.keys().hasAll(['title', 'message', 'enabled', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'message', 'highlight', 'enabled', 'updatedBy', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.message is string && data.message.size() <= 300
+        && (!('highlight' in data) || (data.highlight is string && data.highlight.size() <= 40))
+        && data.enabled is bool
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    // Storefront public settings (e.g. manual discount info banner)
+    match /store_settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'discount' || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(settingId)
+        && isValidStoreSetting(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isSignedIn()
+        && isValidId(settingId)
+        && isValidStoreSetting(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'highlight', 'enabled', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isSignedIn() && isValidId(settingId) && isAdmin();
     }
   }
 }

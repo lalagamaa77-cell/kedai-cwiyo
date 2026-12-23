@@ -102,16 +102,16 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       aria-labelledby="product-modal-title"
     >
       <div
-        className="w-full sm:max-w-lg max-h-[88dvh] bg-[#fffefe] rounded-t-[30px] sm:rounded-[30px] border-2 border-[#a8d1f2] shadow-[0_-10px_40px_rgba(44,36,84,0.2)] flex flex-col overflow-hidden cwiyo-sheet-up"
+        className="w-full sm:max-w-lg max-h-[88dvh] bg-gradient-to-b from-[#fffcff] to-[#f4eeff] rounded-t-[30px] sm:rounded-[30px] border-[1.5px] border-[#c8b2f2] shadow-[0_-10px_40px_rgba(52,35,82,0.22)] flex flex-col overflow-hidden cwiyo-sheet-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drag handle mobile */}
         <div className="sm:hidden flex justify-center pt-2.5">
-          <span className="w-11 h-1.5 rounded-full bg-[#d9d0f2]" />
+          <span className="w-11 h-1.5 rounded-full bg-[#d9cbf5]" />
         </div>
 
         {/* Header */}
-        <div className="px-5 pt-3 sm:pt-5 pb-3 border-b border-[#eaf1fc] flex items-center justify-between gap-3">
+        <div className="px-5 pt-3 sm:pt-5 pb-3 border-b border-[#e5d8fb] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <AppIcon
               productId={product.id}
@@ -120,12 +120,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               size="md"
             />
             <div className="min-w-0">
-              <p className="text-xs font-bold text-[#665c96]">
+              <p className="text-xs font-bold text-[#68538f]">
                 {product.category}
+                {product.discountInfo ? ` · ${product.discountInfo}` : ''}
               </p>
               <h2
                 id="product-modal-title"
-                className="font-display text-xl font-bold text-[#2c2454] truncate"
+                className="font-display text-xl font-bold text-[#342352] truncate"
               >
                 {product.name}
               </h2>
@@ -135,7 +136,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[42px] min-h-[42px] rounded-full bg-[#fff3b0] hover:bg-[#ffe97c] border border-[#5b3fa6]/30 text-[#2c2454] flex items-center justify-center transition-colors shrink-0"
+            className="min-w-[42px] min-h-[42px] rounded-full bg-[#f0e6ff] hover:bg-[#e3d2fc] border border-[#c6adef] text-[#342352] flex items-center justify-center transition-colors shrink-0"
             aria-label="Tutup pilihan produk"
           >
             <X className="w-5 h-5" />
@@ -144,10 +145,16 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
         {/* Body: grouped variants */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          {product.discountInfo && (
+            <div className="rounded-2xl bg-[#fceaf5] border border-[#ebbad8] px-3.5 py-2.5 text-xs font-bold text-[#8c3168]">
+              Info Discount: {product.discountInfo}
+            </div>
+          )}
+
           {groupedVariants.map(([typeName, variants]) => (
             <div key={typeName} className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <span className="inline-block px-3 py-1 rounded-full bg-[#fff3b0] text-[#2c2454] font-display text-xs font-bold tracking-wide">
+                <span className="inline-block text-xs font-extrabold text-[#5e3d9e] tracking-wide">
                   {typeName}
                 </span>
               </div>
@@ -160,28 +167,33 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                       key={variant.id}
                       type="button"
                       onClick={() => handleSelectVariant(variant)}
-                      className={`min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f25f92] ${
+                      className={`min-h-[60px] p-3 rounded-2xl border-2 text-left transition-all flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a580e8] ${
                         isSelected
-                          ? 'bg-[#fff2f7] border-[#e85d8f] shadow-[0_3px_0_rgba(232,93,143,0.2)]'
-                          : 'bg-white border-[#d6e6fa] hover:border-[#89c1f0] hover:bg-[#f5faff]'
+                          ? 'bg-[#fceef7] border-[#cf6ea7] shadow-[0_3px_0_rgba(181,76,141,0.2)]'
+                          : 'bg-white border-[#ddd0f8] hover:border-[#b08ee8] hover:bg-[#f8f3ff]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-1.5">
-                        <span className="text-xs sm:text-[13px] font-bold text-[#2c2454] leading-snug">
+                        <span className="text-xs sm:text-[13px] font-bold text-[#342352] leading-snug">
                           {variant.duration}
                         </span>
                         {isSelected && (
-                          <span className="w-5 h-5 rounded-full bg-[#e85d8f] text-white flex items-center justify-center shrink-0">
+                          <span className="w-5 h-5 rounded-full bg-[#cf6ea7] text-white flex items-center justify-center shrink-0">
                             <Check className="w-3 h-3" strokeWidth={3} />
                           </span>
                         )}
                       </div>
-                      <span className="font-display text-sm sm:text-base font-bold text-[#c4366b] tabular-nums mt-1">
+                      <span className="font-display text-sm sm:text-base font-bold text-[#8c3168] tabular-nums mt-1">
                         {formatRupiahFromK(variant.priceK)}{' '}
-                        <span className="text-[11px] font-semibold text-[#6f6699]">
+                        <span className="text-[11px] font-semibold text-[#6f5a91]">
                           ({formatShortK(variant.priceK)})
                         </span>
                       </span>
+                      {variant.note && (
+                        <span className="text-[10px] font-medium text-[#6f5a91] mt-0.5 leading-snug">
+                          {variant.note}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -270,11 +282,11 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         </div>
 
         {/* Bottom action bar */}
-        <div className="px-5 py-4 bg-[#faf9ff] border-t border-[#e7ecfa]">
+        <div className="px-5 py-4 bg-[#f9f5ff] border-t border-[#e5d8fb]">
           <button
             type="button"
             onClick={handleAdd}
-            className="w-full min-h-[50px] px-5 rounded-full bg-gradient-to-r from-[#e85d8f] to-[#a76ef2] hover:from-[#d94a7d] hover:to-[#9258e0] text-white font-display text-[15px] font-bold flex items-center justify-center gap-2 shadow-[0_4px_0_rgba(125,49,138,0.28)] active:translate-y-[1px] transition-all"
+            className="w-full min-h-[50px] px-5 rounded-full bg-gradient-to-r from-[#cf69a6] via-[#a667db] to-[#7476e0] hover:brightness-95 text-white font-display text-[15px] font-bold flex items-center justify-center gap-2 shadow-[0_4px_0_rgba(94,61,158,0.28)] active:translate-y-[1px] transition-all"
           >
             <ShoppingBag className="w-4 h-4" />
             <span>

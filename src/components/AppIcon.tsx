@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface AppIconProps {
   productId: string;
@@ -36,6 +36,10 @@ export const AppIcon: React.FC<AppIconProps> = ({
   size = 'md',
 }) => {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [imageUrl]);
 
   const sizeClasses =
     size === 'sm'

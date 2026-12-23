@@ -4,25 +4,27 @@
   --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
   --font-sans: "Nunito", ui-rounded, system-ui, sans-serif;
 
-  --color-cwiyo-sky: #dff2ff;
-  --color-cwiyo-blue: #6bb9f0;
-  --color-cwiyo-blue-deep: #3478b5;
-  --color-cwiyo-lavender: #ede6ff;
-  --color-cwiyo-purple: #a78bfa;
-  --color-cwiyo-purple-deep: #5b3fa6;
-  --color-cwiyo-pink: #ffe4ef;
-  --color-cwiyo-rose: #f25f92;
-  --color-cwiyo-rose-deep: #c4366b;
-  --color-cwiyo-butter: #fff3b0;
-  --color-cwiyo-ink: #2c2454;
-  --color-cwiyo-muted: #5b5282;
+  /* Soft Purple Swan Lake / Garden Fairy Palette */
+  --color-cwiyo-sky: #e7efff;
+  --color-cwiyo-blue: #98b4f4;
+  --color-cwiyo-blue-deep: #4e64b8;
+  --color-cwiyo-lavender: #f0e8ff;
+  --color-cwiyo-purple: #a580e8;
+  --color-cwiyo-purple-deep: #5e3d9e;
+  --color-cwiyo-pink: #fce6f3;
+  --color-cwiyo-rose: #d96ea8;
+  --color-cwiyo-rose-deep: #9c3870;
+  --color-cwiyo-butter: #fdf3d7;
+  --color-cwiyo-gold: #d9b86c;
+  --color-cwiyo-ink: #342352;
+  --color-cwiyo-muted: #5f4d80;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     color: var(--color-cwiyo-ink);
-    background-color: #eef5ff;
+    background-color: #dfd3f7;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
@@ -31,23 +33,7 @@
     margin: 0;
     min-height: 100dvh;
     overflow-x: hidden;
-    background-color: #fffbe6;
-    background-image:
-      repeating-linear-gradient(
-        90deg,
-        rgba(255, 238, 148, 0.34) 0px,
-        rgba(255, 238, 148, 0.34) 26px,
-        rgba(255, 255, 255, 0.24) 26px,
-        rgba(255, 255, 255, 0.24) 52px
-      ),
-      linear-gradient(
-        180deg,
-        #bfeaff 0%,
-        #fff6c4 44%,
-        #efe7ff 74%,
-        #ffe7f2 100%
-      );
-    background-attachment: fixed;
+    background-color: #dfd3f7;
   }
 
   h1,
@@ -58,27 +44,110 @@
   }
 }
 
-/* Soft pastel ticket card matching reference dashed border style */
+/* Fixed Swan Lake Wallpaper Layer (safe across iOS Safari & Desktop) */
+.cwiyo-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #dfd3f7;
+}
+
+.cwiyo-wallpaper-layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  display: block;
+}
+
+.cwiyo-wallpaper-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(241, 233, 255, 0.34) 0%,
+      rgba(232, 222, 252, 0.24) 40%,
+      rgba(222, 214, 248, 0.32) 78%,
+      rgba(238, 225, 252, 0.48) 100%
+    );
+}
+
+/* Swan Pond / Garden Fairy Card Frames */
+.cwiyo-swan-card {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 253, 255, 0.94) 0%,
+    rgba(247, 241, 255, 0.92) 58%,
+    rgba(237, 243, 255, 0.93) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(182, 152, 235, 0.85);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 10px rgba(173, 198, 247, 0.22),
+    0 8px 22px rgba(72, 46, 128, 0.14);
+}
+
+.cwiyo-swan-card:hover {
+  border-color: rgba(154, 114, 224, 0.95);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.95),
+    inset 0 -4px 14px rgba(169, 140, 235, 0.28),
+    0 12px 26px rgba(72, 46, 128, 0.2);
+}
+
+.cwiyo-swan-panel {
+  position: relative;
+  background: rgba(255, 252, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(196, 170, 242, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 28px rgba(72, 46, 128, 0.15);
+}
+
+/* Soft backward-compat aliases mapped to the Swan Garden Fairy theme */
 .cwiyo-ticket {
   position: relative;
-  background-color: #fffef9;
-  border: 2px dashed #f0c94f;
-  box-shadow: 0 6px 20px rgba(133, 108, 36, 0.11);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 253, 255, 0.93) 0%,
+    rgba(246, 239, 255, 0.92) 100%
+  );
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(188, 160, 238, 0.85);
+  box-shadow: 0 8px 22px rgba(72, 46, 128, 0.12);
 }
 
 .cwiyo-ticket-pink {
-  background-color: #fffafd;
-  border: 2px dashed #ed90b5;
-  box-shadow: 0 6px 20px rgba(196, 54, 107, 0.08);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 250, 254, 0.94) 0%,
+    rgba(252, 236, 247, 0.92) 100%
+  );
+  border: 1.5px solid rgba(224, 158, 206, 0.85);
+  box-shadow: 0 8px 22px rgba(138, 52, 108, 0.11);
 }
 
 .cwiyo-ticket-purple {
-  background-color: #fffdf5;
-  border: 2px dashed #b99cf7;
-  box-shadow: 0 6px 20px rgba(91, 63, 166, 0.1);
+  background: linear-gradient(
+    180deg,
+    rgba(253, 250, 255, 0.94) 0%,
+    rgba(241, 232, 255, 0.92) 100%
+  );
+  border: 1.5px solid rgba(178, 146, 236, 0.85);
+  box-shadow: 0 8px 22px rgba(78, 50, 140, 0.12);
 }
 
-/* Cute animated gradient shimmer for KEDAI CWIYO name */
+/* Animated gradient shimmer for KEDAI CWIYO title */
 @keyframes cwiyoGradientShift {
   0% {
     background-position: 0% 50%;
@@ -97,10 +166,10 @@
     transform: translateY(0px) rotate(0deg);
   }
   25% {
-    transform: translateY(-4px) rotate(-2deg);
+    transform: translateY(-4px) rotate(-1.5deg);
   }
   75% {
-    transform: translateY(1.5px) rotate(2deg);
+    transform: translateY(1.5px) rotate(1.5deg);
   }
 }
 
@@ -111,6 +180,86 @@
   }
   50% {
     transform: translateY(-5px);
+  }
+}
+
+/* Gentle swimming/bobbing motion for swan emojis on pond */
+@keyframes cwiyoSwanSwim {
+  0%,
+  100% {
+    transform: translate3d(0px, 0px, 0) rotate(-1.5deg);
+  }
+  25% {
+    transform: translate3d(4px, -3.5px, 0) rotate(1.2deg);
+  }
+  50% {
+    transform: translate3d(0px, -1.5px, 0) rotate(-1deg);
+  }
+  75% {
+    transform: translate3d(-4px, -3.5px, 0) rotate(1.5deg);
+  }
+}
+
+/* Horizontal pond gliding for moving swan emojis across the wallpaper */
+@keyframes cwiyoSwanGlideLTR {
+  0% {
+    transform: translate3d(-12vw, 0px, 0) scaleX(-1);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.92;
+  }
+  25% {
+    transform: translate3d(20vw, -10px, 0) scaleX(-1);
+  }
+  50% {
+    transform: translate3d(52vw, 4px, 0) scaleX(-1);
+  }
+  75% {
+    transform: translate3d(84vw, -8px, 0) scaleX(-1);
+  }
+  92% {
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(112vw, 2px, 0) scaleX(-1);
+    opacity: 0;
+  }
+}
+
+@keyframes cwiyoSwanGlideRTL {
+  0% {
+    transform: translate3d(112vw, 0px, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.88;
+  }
+  25% {
+    transform: translate3d(80vw, -9px, 0);
+  }
+  50% {
+    transform: translate3d(48vw, 5px, 0);
+  }
+  75% {
+    transform: translate3d(16vw, -7px, 0);
+  }
+  92% {
+    opacity: 0.88;
+  }
+  100% {
+    transform: translate3d(-12vw, 2px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes cwiyoPondShimmer {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
   }
 }
 
@@ -149,17 +298,18 @@
     opacity: 0;
   }
   8% {
-    opacity: 0.92;
+    opacity: 0.9;
   }
   50% {
     transform: translate3d(var(--sway-x, 28px), 52vh, 0) rotate(180deg);
-    opacity: 0.88;
+    opacity: 0.84;
   }
   88% {
-    opacity: 0.85;
+    opacity: 0.78;
   }
   100% {
-    transform: translate3d(calc(var(--sway-x, 28px) * -0.4), 112vh, 0) rotate(360deg);
+    transform: translate3d(calc(var(--sway-x, 28px) * -0.4), 112vh, 0)
+      rotate(360deg);
     opacity: 0;
   }
 }
@@ -179,40 +329,52 @@
 @keyframes cwiyoGlowPulse {
   0%,
   100% {
-    filter: drop-shadow(0 0 6px rgba(255, 110, 168, 0.7))
-      drop-shadow(0 0 14px rgba(255, 224, 85, 0.65));
+    filter: drop-shadow(0 0 6px rgba(173, 128, 240, 0.55))
+      drop-shadow(0 0 12px rgba(235, 162, 212, 0.55));
   }
   50% {
-    filter: drop-shadow(0 0 10px rgba(141, 92, 246, 0.85))
-      drop-shadow(0 0 22px rgba(107, 185, 240, 0.8));
+    filter: drop-shadow(0 0 10px rgba(124, 92, 224, 0.65))
+      drop-shadow(0 0 18px rgba(152, 180, 244, 0.65));
   }
 }
 
 .cwiyo-title-animated {
   background: linear-gradient(
     90deg,
-    #3f82c4 0%,
-    #7e5bef 32%,
-    #e64c85 65%,
-    #e8a810 85%,
-    #3f82c4 100%
+    #6240b8 0%,
+    #9f5fd6 30%,
+    #cf589e 62%,
+    #5f7bd8 85%,
+    #6240b8 100%
   );
   background-size: 260% 260%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: cwiyoGradientShift 4.5s ease-in-out infinite,
-    cwiyoGlowPulse 2.4s ease-in-out infinite;
+  animation: cwiyoGradientShift 5s ease-in-out infinite,
+    cwiyoGlowPulse 2.8s ease-in-out infinite;
 }
 
 .cwiyo-glow-text {
-  background: linear-gradient(90deg, #ff3e8a, #ffb703, #7c3aed, #2596ff, #ff3e8a);
+  background: linear-gradient(90deg, #9d4edd, #d96ea8, #6c63ff, #5b8def, #9d4edd);
   background-size: 240% 240%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: cwiyoGradientShift 4s ease-in-out infinite,
-    cwiyoGlowPulse 2.2s ease-in-out infinite;
+  animation: cwiyoGradientShift 4.5s ease-in-out infinite;
+}
+
+.cwiyo-swan-price {
+  background: linear-gradient(
+    110deg,
+    #f1e8ff 0%,
+    #fce8f5 38%,
+    #e6efff 70%,
+    #f1e8ff 100%
+  );
+  background-size: 220% 220%;
+  border: 1.5px solid rgba(204, 174, 242, 0.9);
+  animation: cwiyoPondShimmer 5.5s ease-in-out infinite;
 }
 
 .cwiyo-wave-char {
@@ -222,6 +384,33 @@
 
 .cwiyo-float {
   animation: cwiyoFloat 3.6s ease-in-out infinite;
+}
+
+.cwiyo-swan-swim {
+  display: inline-block;
+  animation: cwiyoSwanSwim 3.8s ease-in-out infinite;
+}
+
+.cwiyo-swan-glider-ltr {
+  position: fixed;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, opacity;
+  animation-name: cwiyoSwanGlideLTR;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.cwiyo-swan-glider-rtl {
+  position: fixed;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, opacity;
+  animation-name: cwiyoSwanGlideRTL;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
 
 .cwiyo-bounce-in {
@@ -251,7 +440,6 @@
   animation-iteration-count: infinite;
 }
 
-/* Custom subtle scrollbars for filter pills row */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -261,13 +449,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cwiyo-flower {
+  .cwiyo-flower,
+  .cwiyo-swan-glider-ltr,
+  .cwiyo-swan-glider-rtl {
     display: none;
   }
   .cwiyo-title-animated,
   .cwiyo-glow-text,
   .cwiyo-wave-char,
   .cwiyo-float,
+  .cwiyo-swan-swim,
+  .cwiyo-swan-price,
   .cwiyo-bounce-in,
   .cwiyo-sheet-up,
   .cwiyo-fade-in,

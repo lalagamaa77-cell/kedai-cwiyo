@@ -32,6 +32,7 @@ import {
 import firebaseConfig from '../firebase-applet-config.json';
 import type {
   CloudLoyaltyCard,
+  DiscountInfoSetting,
   FlashSaleItem,
   LoyaltyHistoryEntry,
   Product,
@@ -245,6 +246,8 @@ export async function fetchPublicProducts(): Promise<StorefrontProduct[] | null>
         category: (data.category ?? 'Streaming') as Exclude<ProductCategory, 'Semua'>,
         subtitle: typeof data.subtitle === 'string' ? data.subtitle : undefined,
         badge: typeof data.badge === 'string' ? data.badge : undefined,
+        discountInfo:
+          typeof data.discountInfo === 'string' ? data.discountInfo : undefined,
         imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
         active: Boolean(data.active),
         sortOrder: Number(data.sortOrder ?? 999),
@@ -270,64 +273,101 @@ export async function fetchAllProductsForAdmin(): Promise<StorefrontProduct[]> {
         category: (data.category ?? 'Streaming') as Exclude<ProductCategory, 'Semua'>,
         subtitle: typeof data.subtitle === 'string' ? data.subtitle : undefined,
         badge: typeof data.badge === 'string' ? data.badge : undefined,
+        discountInfo:
+          typeof data.discountInfo === 'string' ? data.discountInfo : undefined,
         imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
         active: Boolean(data.active),
         sortOrder: Number(data.sortOrder ?? 999),
         variants: Array.isArray(data.variants) ? data.variants : [],
       };
     });
-    return items.sort((a, b) => a.sortOrder - b.sortOrder);
+    return items.sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
+export function formatFriendlyFirestoreError(
+  error: unknown,
+  fallback: string,
+): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  try {
+    const parsed = JSON.parse(raw) as { error?: string; path?: string | null };
+    if (parsed && typeof parsed.error === 'string') {
+      const msg = parsed.error.toLowerCase();
+      if (msg.includes('permission') || msg.includes('insufficient')) {
+        return `Akses ditolak saat menyimpan ke ${parsed.path || 'database'}. Pastikan akunmu terdaftar sebagai Admin di Firebase dan login ulang.`;
+      }
+      if (msg.includes('quota')) {
+        return 'Kuota harian database sedang penuh. Coba lagi nanti ya.';
+      }
+      if (msg.includes('offline') || msg.includes('network')) {
+        return 'Koneksi sedang terputus. Periksa internet lalu coba simpan lagi.';
+      }
+      return parsed.error;
+    }
+  } catch {
+    // raw is already a human-readable message
+  }
+  const lower = raw.toLowerCase();
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'Akses ditolak. Pastikan akunmu sudah terdaftar sebagai Admin.';
+  }
+  if (lower.includes('offline') || lower.includes('network')) {
+    return 'Koneksi sedang terputus. Periksa internet lalu coba lagi.';
+  }
+  return raw || fallback;
+}
+
 export async function saveProductToFirestore(
   product: StorefrontProduct,
   isNew: boolean,
-): Promise<void> {
+): Promise<string> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Silakan login sebagai admin terlebih dahulu.');
-  const safeId = isNew
+  let safeId = isNew
     ? slugifySafeId(product.id || product.name)
     : sanitizeExistingDocId(product.id || product.name);
-  const path = `products/${safeId}`;
 
-  const cleanVariants = product.variants.slice(0, 25).map((v, i) => ({
-    id: slugifySafeId(v.id || `${safeId}-v-${i + 1}`),
-    type: v.type.trim().slice(0, 40) || 'Regular',
-    duration: v.duration.trim().slice(0, 40) || '1 Month',
-    priceK: Math.max(0, Number(v.priceK) || 0),
-    ...(v.addons && v.addons.length > 0
-      ? {
-          addons: v.addons.slice(0, 5).map((a) => ({
-            id: slugifySafeId(a.id || a.label),
-            label: a.label.trim().slice(0, 30),
-            priceK: Math.max(0, Number(a.priceK) || 0),
-          })),
-        }
-      : {}),
-  }));
+  const cleanVariants = product.variants.slice(0, 25).map((v, i) => {
+    const cleanNote = v.note?.trim().slice(0, 80);
+    const cleanAddons =
+      v.addons && v.addons.length > 0
+        ? v.addons
+            .filter((a) => a.label.trim().length > 0)
+            .slice(0, 5)
+            .map((a) => ({
+              id: slugifySafeId(a.id || a.label),
+              label: a.label.trim().slice(0, 30),
+              priceK: Math.max(0, Number(a.priceK) || 0),
+            }))
+        : [];
+    return {
+      id: slugifySafeId(v.id || `${safeId}-v-${i + 1}`),
+      type: v.type.trim().slice(0, 40) || 'Regular',
+      duration: v.duration.trim().slice(0, 40) || '1 Month',
+      priceK: Math.max(0, Number(v.priceK) || 0),
+      ...(cleanNote ? { note: cleanNote } : {}),
+      ...(cleanAddons.length > 0 ? { addons: cleanAddons } : {}),
+    };
+  });
 
-  const payload: Record<string, unknown> = {
+  if (cleanVariants.length === 0) {
+    throw new Error('Minimal tambahkan 1 varian paket.');
+  }
+
+  const basePayload: Record<string, unknown> = {
     name: product.name.trim().slice(0, 60),
     category: product.category,
     active: Boolean(product.active),
-    sortOrder: Math.min(10000, Math.max(0, Number(product.sortOrder) || 0)),
+    sortOrder: Math.min(10000, Math.max(0, Math.round(Number(product.sortOrder) || 0))),
     variants: cleanVariants,
     updatedAt: serverTimestamp(),
   };
 
-  if (product.subtitle?.trim()) {
-    payload.subtitle = product.subtitle.trim().slice(0, 100);
-  } else if (!isNew) {
-    payload.subtitle = deleteField();
-  }
-  if (product.badge?.trim()) {
-    payload.badge = product.badge.trim().slice(0, 24);
-  } else if (!isNew) {
-    payload.badge = deleteField();
-  }
   const cleanImageUrl = product.imageUrl?.trim();
   if (cleanImageUrl) {
     if (
@@ -338,14 +378,49 @@ export async function saveProductToFirestore(
         'URL foto produk harus diawali https:// atau /assets/ (maks. 500 karakter).',
       );
     }
+  }
+
+  let ref = doc(db, 'products', safeId);
+  let exists = false;
+  try {
+    const snap = await getDoc(ref);
+    exists = snap.exists();
+    if (isNew && exists) {
+      // Avoid overwriting an existing product or hitting immutable ownerId/createdAt rule
+      safeId = `${safeId.slice(0, 56)}-${Date.now().toString(36).slice(-4)}`;
+      ref = doc(db, 'products', safeId);
+      exists = false;
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `products/${safeId}`);
+  }
+
+  const path = `products/${safeId}`;
+  const payload: Record<string, unknown> = { ...basePayload };
+
+  if (product.subtitle?.trim()) {
+    payload.subtitle = product.subtitle.trim().slice(0, 100);
+  } else if (exists) {
+    payload.subtitle = deleteField();
+  }
+  if (product.badge?.trim()) {
+    payload.badge = product.badge.trim().slice(0, 24);
+  } else if (exists) {
+    payload.badge = deleteField();
+  }
+  if (product.discountInfo?.trim()) {
+    payload.discountInfo = product.discountInfo.trim().slice(0, 60);
+  } else if (exists) {
+    payload.discountInfo = deleteField();
+  }
+  if (cleanImageUrl) {
     payload.imageUrl = cleanImageUrl;
-  } else if (!isNew) {
+  } else if (exists) {
     payload.imageUrl = deleteField();
   }
 
   try {
-    const ref = doc(db, 'products', safeId);
-    if (isNew) {
+    if (!exists) {
       await setDoc(ref, {
         ...payload,
         ownerId: uid,
@@ -354,12 +429,53 @@ export async function saveProductToFirestore(
     } else {
       await updateDoc(ref, payload);
     }
+    return safeId;
   } catch (error) {
     handleFirestoreError(
       error,
-      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      !exists ? OperationType.CREATE : OperationType.UPDATE,
       path,
     );
+  }
+}
+
+export async function toggleProductActiveInFirestore(
+  productId: string,
+  active: boolean,
+): Promise<void> {
+  const safeId = sanitizeExistingDocId(productId);
+  const path = `products/${safeId}`;
+  try {
+    await updateDoc(doc(db, 'products', safeId), {
+      active: Boolean(active),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function swapProductsSortOrderInFirestore(
+  first: { id: string; sortOrder: number },
+  second: { id: string; sortOrder: number },
+): Promise<void> {
+  const firstId = sanitizeExistingDocId(first.id);
+  const secondId = sanitizeExistingDocId(second.id);
+  const nextFirstOrder = Math.min(10000, Math.max(0, Math.round(second.sortOrder)));
+  const nextSecondOrder = Math.min(10000, Math.max(0, Math.round(first.sortOrder)));
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'products', firstId), {
+      sortOrder: nextFirstOrder,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'products', secondId), {
+      sortOrder: nextSecondOrder,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `products/${firstId}`);
   }
 }
 
@@ -390,6 +506,10 @@ export function subscribePublicProducts(
           >,
           subtitle: typeof data.subtitle === 'string' ? data.subtitle : undefined,
           badge: typeof data.badge === 'string' ? data.badge : undefined,
+          discountInfo:
+            typeof data.discountInfo === 'string'
+              ? data.discountInfo
+              : undefined,
           imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
           active: Boolean(data.active),
           sortOrder: Number(data.sortOrder ?? 999),
@@ -735,14 +855,26 @@ export async function deleteFlashSaleFromFirestore(saleId: string): Promise<void
 export async function seedInitialCatalogToFirestore(
   products: Product[],
   vouchers: Voucher[],
-): Promise<void> {
+): Promise<{ addedProducts: number; skippedProducts: number }> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Silakan login sebagai admin terlebih dahulu.');
 
   try {
+    const existingSnap = await getDocs(
+      query(collection(db, 'products'), limit(100)),
+    );
+    const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+
     const batch = writeBatch(db);
+    let addedProducts = 0;
+    let skippedProducts = 0;
+
     products.forEach((p, idx) => {
       const safeId = slugifySafeId(p.id);
+      if (existingIds.has(safeId)) {
+        skippedProducts += 1;
+        return;
+      }
       const ref = doc(db, 'products', safeId);
       const data: Record<string, unknown> = {
         name: p.name.trim().slice(0, 60),
@@ -757,29 +889,42 @@ export async function seedInitialCatalogToFirestore(
       if (p.subtitle) data.subtitle = p.subtitle.slice(0, 100);
       if (p.badge) data.badge = p.badge.slice(0, 24);
       batch.set(ref, data);
+      addedProducts += 1;
     });
 
-    vouchers.forEach((v) => {
-      const safeId = slugifySafeId(v.code);
-      const ref = doc(db, 'vouchers', safeId);
-      const data: Record<string, unknown> = {
-        code: v.code.toUpperCase(),
-        title: v.title.slice(0, 60),
-        description: v.description.slice(0, 140),
-        discountType: v.discountType,
-        value: v.value,
-        minPurchaseK: v.minPurchaseK,
-        active: v.active,
-        ownerId: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (v.maxDiscountK !== undefined) data.maxDiscountK = v.maxDiscountK;
-      if (v.stubLabel) data.stubLabel = v.stubLabel.slice(0, 20);
-      batch.set(ref, data);
-    });
+    if (vouchers.length > 0) {
+      const existingVouchersSnap = await getDocs(
+        query(collection(db, 'vouchers'), limit(50)),
+      );
+      const existingVoucherIds = new Set(
+        existingVouchersSnap.docs.map((d) => d.id),
+      );
+      vouchers.forEach((v) => {
+        const safeId = slugifySafeId(v.code);
+        if (existingVoucherIds.has(safeId)) return;
+        const ref = doc(db, 'vouchers', safeId);
+        const data: Record<string, unknown> = {
+          code: v.code.toUpperCase(),
+          title: v.title.slice(0, 60),
+          description: v.description.slice(0, 140),
+          discountType: v.discountType,
+          value: v.value,
+          minPurchaseK: v.minPurchaseK,
+          active: v.active,
+          ownerId: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (v.maxDiscountK !== undefined) data.maxDiscountK = v.maxDiscountK;
+        if (v.stubLabel) data.stubLabel = v.stubLabel.slice(0, 20);
+        batch.set(ref, data);
+      });
+    }
 
-    await batch.commit();
+    if (addedProducts > 0 || vouchers.length > 0) {
+      await batch.commit();
+    }
+    return { addedProducts, skippedProducts };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'products');
   }
@@ -1193,5 +1338,85 @@ export async function deleteLoyaltyCardFromFirestore(
     await deleteDoc(doc(db, 'loyalty_cards', phone));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+function mapDiscountInfoDoc(data: Record<string, unknown>): DiscountInfoSetting {
+  return {
+    title: String(data.title ?? 'Info Discount Pricelist').slice(0, 80),
+    message: String(data.message ?? '').slice(0, 300),
+    highlight:
+      typeof data.highlight === 'string' && data.highlight.trim()
+        ? data.highlight.trim().slice(0, 40)
+        : undefined,
+    enabled: Boolean(data.enabled),
+    updatedAt: timestampToIso(data.updatedAt),
+  };
+}
+
+export function subscribeDiscountInfo(
+  onData: (info: DiscountInfoSetting | null) => void,
+): () => void {
+  const ref = doc(db, 'store_settings', 'discount');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData(mapDiscountInfoDoc(snap.data()));
+    },
+    (error) => {
+      console.warn('Discount info snapshot fallback:', error.message);
+      onData(null);
+    },
+  );
+}
+
+export async function fetchDiscountInfo(): Promise<DiscountInfoSetting | null> {
+  try {
+    const snap = await getDoc(doc(db, 'store_settings', 'discount'));
+    if (!snap.exists()) return null;
+    return mapDiscountInfoDoc(snap.data());
+  } catch {
+    return null;
+  }
+}
+
+export async function saveDiscountInfoToFirestore(
+  info: DiscountInfoSetting,
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Silakan login sebagai admin terlebih dahulu.');
+  const path = 'store_settings/discount';
+  const ref = doc(db, 'store_settings', 'discount');
+
+  const title = info.title.trim().slice(0, 80) || 'Info Discount Pricelist';
+  const message = info.message.trim().slice(0, 300);
+  const highlight = info.highlight?.trim().slice(0, 40);
+
+  try {
+    const snap = await getDoc(ref);
+    const payload: Record<string, unknown> = {
+      title,
+      message,
+      enabled: Boolean(info.enabled),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    };
+    if (highlight) {
+      payload.highlight = highlight;
+    } else if (snap.exists()) {
+      payload.highlight = deleteField();
+    }
+
+    if (snap.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, payload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

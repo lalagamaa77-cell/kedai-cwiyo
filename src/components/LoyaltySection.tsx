@@ -159,20 +159,23 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
       {/* Header with cute honey bear mascot */}
       <div className="flex items-end justify-between gap-3 px-1">
         <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fff3a6] border-2 border-[#e8bc35] text-[11px] font-extrabold tracking-wide text-[#5e3b09]">
-            <Sparkles className="w-3.5 h-3.5 text-[#c4366b]" />
-            <span>CWIYO LOYALTY CLUB 🍯</span>
-          </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#2c2454]">
-            Kumpulkan 8 Stamp Lucu 🧸
+          <p className="inline-flex items-center gap-1.5 text-xs font-extrabold tracking-wide text-[#5e3d9e]">
+            <Sparkles className="w-3.5 h-3.5 text-[#b54c8d]" />
+            <span>Cwiyo Loyalty Club</span>
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#342352] flex items-center gap-2">
+            <span>Kumpulkan 8 Stamp Lucu</span>
+            <span className="cwiyo-swan-swim text-2xl" aria-hidden="true">
+              🦢
+            </span>
           </h2>
-          <p className="text-sm text-[#4f4675] max-w-xl leading-relaxed">
+          <p className="text-sm text-[#544175] max-w-xl leading-relaxed">
             Minimal transaksi{' '}
-            <strong className="text-[#2c2454]">
+            <strong className="text-[#342352]">
               {formatRupiahFromK(STORE_INFO.loyaltyMinPurchaseK)}
             </strong>{' '}
             per order untuk dapat 1 stamp. Masukkan nomor WhatsApp-mu di bawah
-            untuk cek stamp resmi dari admin secara <em>real-time</em>!
+            untuk cek stamp resmi dari admin secara <em>real-time</em>.
           </p>
         </div>
 
@@ -182,13 +185,13 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
       </div>
 
       {/* WA Lookup Card */}
-      <div className="rounded-[24px] bg-white/95 border-2 border-[#f0d677] shadow-[0_6px_18px_rgba(145,112,26,0.12)] p-4 sm:p-5 space-y-3">
+      <div className="cwiyo-swan-card rounded-[24px] p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h3 className="font-display text-base font-bold text-[#2c2454]">
-              Cek Stamp Pakai Nomor WhatsApp 📱
+            <h3 className="font-display text-base font-bold text-[#342352]">
+              Cek Stamp Pakai Nomor WhatsApp
             </h3>
-            <p className="text-xs text-[#665c96]">
+            <p className="text-xs text-[#68538f]">
               Stamp yang ditambahkan admin tersimpan permanen per nomor WA.
             </p>
           </div>
@@ -196,7 +199,7 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
             <button
               type="button"
               onClick={handleClearPhone}
-              className="min-h-[34px] px-3 rounded-full bg-[#f5efff] hover:bg-[#e9dfff] text-[#5b3fa6] text-xs font-bold inline-flex items-center gap-1 shrink-0"
+              className="min-h-[34px] px-3 rounded-full bg-[#f5efff] hover:bg-[#e9dfff] text-[#5e3d9e] text-xs font-bold inline-flex items-center gap-1 shrink-0"
             >
               <X className="w-3.5 h-3.5" />
               <span>Ganti WA</span>
@@ -210,7 +213,7 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
             value={phoneInput}
             onChange={(e) => setPhoneInput(e.target.value)}
             placeholder="Contoh: 081234567890"
-            className="flex-1 min-w-0 min-h-[44px] px-4 rounded-2xl bg-[#fffef5] border-2 border-[#ebd065] text-sm font-bold text-[#2c2454] placeholder:text-[#9c8c5e] focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
+            className="flex-1 min-w-0 min-h-[44px] px-4 rounded-2xl bg-white border-[1.5px] border-[#cbb4f2] text-sm font-bold text-[#342352] placeholder:text-[#8c78b0] focus:outline-none focus:ring-2 focus:ring-[#a580e8]"
             inputMode="tel"
             aria-label="Nomor WhatsApp untuk cek stamp"
           />
@@ -276,22 +279,22 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
         )}
       </div>
 
-      {/* Main Stamp Card in sunny honey-yellow + pastel purple vibe */}
-      <div className="bg-gradient-to-br from-[#fffce8] via-[#ffffff] to-[#fff0f6] rounded-[28px] border-2 border-dashed border-[#eab93d] shadow-[0_8px_26px_rgba(145,112,26,0.14)] p-5 sm:p-6 space-y-5">
+      {/* Main Stamp Card in soft purple swan pond vibe */}
+      <div className="cwiyo-swan-card rounded-[28px] p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="sm:hidden shrink-0">
               <HoneyBearIcon className="w-12 h-12" />
             </div>
             <div>
-              <p className="text-xs font-bold text-[#7c5c17]">
+              <p className="text-xs font-bold text-[#68538f]">
                 {isCloudMode
-                  ? 'Stamp Terverifikasi Admin ✨'
-                  : 'Progres Stamp-mu ✨'}
+                  ? 'Stamp Terverifikasi Admin'
+                  : 'Progres Stamp-mu'}
               </p>
-              <p className="font-display text-2xl sm:text-3xl font-bold text-[#2c2454] tabular-nums">
+              <p className="font-display text-2xl sm:text-3xl font-bold text-[#342352] tabular-nums">
                 {displayCount} / {totalSlots}{' '}
-                <span className="text-base font-semibold text-[#7a6b9e]">
+                <span className="text-base font-semibold text-[#7a63a0]">
                   stamp
                 </span>
               </p>
@@ -301,26 +304,26 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
           {isCloudMode ? (
             <div className="px-3.5 py-1.5 rounded-full bg-[#dcfce7] border border-[#86efac] text-xs font-extrabold text-[#15803d]">
               {displayCount >= 8
-                ? '🎁 Siap Klaim Free 1 App!'
+                ? 'Siap Klaim Free 1 App'
                 : displayCount >= 4
-                  ? '🌷 Siap Klaim Diskon 10%!'
-                  : '✅ Terhubung ke WA'}
+                  ? 'Siap Klaim Diskon 10%'
+                  : 'Terhubung ke WA'}
             </div>
           ) : pendingCount > 0 ? (
-            <div className="px-3.5 py-1.5 rounded-full bg-[#fff2a6] border-2 border-[#e0b22c] text-xs font-extrabold text-[#6b4608] tabular-nums">
-              ⏳ {pendingCount} menunggu verifikasi admin
+            <div className="px-3.5 py-1.5 rounded-full bg-[#f4eaff] border border-[#c7aee9] text-xs font-extrabold text-[#5e3d9e] tabular-nums">
+              {pendingCount} menunggu verifikasi admin
             </div>
           ) : (
-            <div className="px-3.5 py-1.5 rounded-full bg-[#ffe8f2] border border-[#f5b4ce] text-xs font-bold text-[#a32555]">
-              💖 Yuk kumpulkan stamp!
+            <div className="text-xs font-bold text-[#9c3870]">
+              Yuk kumpulkan stamp!
             </div>
           )}
         </div>
 
-        {/* Sunny progress bar */}
-        <div className="w-full h-3.5 rounded-full bg-[#fff1be] border border-[#ebd074] overflow-hidden">
+        {/* Lavender pond progress bar */}
+        <div className="w-full h-3.5 rounded-full bg-[#efe8ff] border border-[#d1bdf5] overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#ffcf40] via-[#ff7ea8] to-[#9b7af5] transition-all duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-[#98b4f4] via-[#a580e8] to-[#d96ea8] transition-all duration-300"
             style={{ width: `${Math.max(4, progressPct)}%` }}
           />
         </div>
@@ -487,9 +490,9 @@ export const LoyaltySection: React.FC<LoyaltySectionProps> = ({
             <button
               type="button"
               onClick={() => onNavigateTab('catalog')}
-              className="min-h-[42px] px-5 rounded-full bg-[#ffe055] hover:bg-[#ffd62b] border-2 border-[#7a4c1d]/30 text-[#2c2454] text-xs sm:text-sm font-extrabold shadow-[0_3px_0_rgba(122,76,29,0.2)] transition-colors"
+              className="min-h-[42px] px-5 rounded-full bg-gradient-to-r from-[#d46ea7] to-[#8d63d9] text-white text-xs sm:text-sm font-extrabold shadow-[0_3px_0_rgba(94,61,158,0.25)] transition-colors hover:brightness-95"
             >
-              Belanja & kumpulkan 🍯
+              Belanja & kumpulkan
             </button>
           </div>
         </div>

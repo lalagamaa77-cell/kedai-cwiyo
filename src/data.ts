@@ -42,9 +42,19 @@ export interface Product {
   subtitle?: string;
   /** Tampil sebagai label singkat pada kartu jika ingin highlight */
   badge?: string;
+  /** Info diskon manual per produk (mis. "Diskon 10%", "Hemat 5K") */
+  discountInfo?: string;
   /** Opsional URL foto/logo produk (https:// atau /assets/...) */
   imageUrl?: string;
   variants: ProductVariant[];
+}
+
+export interface DiscountInfoSetting {
+  title: string;
+  message: string;
+  highlight?: string;
+  enabled: boolean;
+  updatedAt?: string;
 }
 
 export interface Voucher {
@@ -100,6 +110,14 @@ export const STORE_INFO = {
   loyaltyReward4: 'Diskon 10%',
   loyaltyReward8: 'Free 1 app dari Cwiyo',
 } as const;
+
+export const DEFAULT_DISCOUNT_INFO: DiscountInfoSetting = {
+  title: 'Info Discount Pricelist',
+  message:
+    'Promo & potongan harga bisa berubah sewaktu-waktu. Cek label promo di tiap aplikasi atau chat admin sebelum checkout ya!',
+  highlight: 'Diskon Manual',
+  enabled: true,
+};
 
 export const ORDER_RULES = {
   title: 'read before ordering !',

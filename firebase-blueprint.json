@@ -12,6 +12,7 @@
         },
         "subtitle": { "type": "string", "maxLength": 100 },
         "badge": { "type": "string", "maxLength": 24 },
+        "discountInfo": { "type": "string", "maxLength": 60 },
         "imageUrl": { "type": "string", "maxLength": 500, "pattern": "^(https://|/assets/).+" },
         "active": { "type": "boolean" },
         "sortOrder": { "type": "number" },
@@ -122,6 +123,20 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["phone", "stampCount", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "StoreSetting": {
+      "title": "StoreSetting",
+      "description": "Pengaturan tampilan publik toko seperti informasi diskon manual yang diubah admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 300 },
+        "highlight": { "type": "string", "maxLength": 40 },
+        "enabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "enabled", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -152,6 +167,10 @@
     "/loyalty_cards/{phoneId}": {
       "schema": { "$ref": "#/entities/LoyaltyCard" },
       "description": "Loyalty card berbasis nomor WA. Pengunjung hanya bisa cek nomor sendiri (get), admin kelola penuh."
+    },
+    "/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSetting" },
+      "description": "Informasi diskon manual & pengaturan publik toko. Dibaca publik (get 'discount'), diubah hanya oleh admin."
     }
   }
 }
