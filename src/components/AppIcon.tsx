@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { normalizeProductImageUrl } from '../utils';
 
 interface AppIconProps {
   productId: string;
@@ -35,11 +36,17 @@ export const AppIcon: React.FC<AppIconProps> = ({
   imageUrl,
   size = 'md',
 }) => {
-  const [imgError, setImgError] = useState(false);
+  const normalized = useMemo(
+    () => normalizeProductImageUrl(imageUrl),
+    [imageUrl],
+  );
+  const [attempt, setAttempt] = useState<'primary' | 'fallback' | 'failed'>(
+    'primary',
+  );
 
   useEffect(() => {
-    setImgError(false);
-  }, [imageUrl]);
+    setAttempt('primary');
+  }, [normalized.url, normalized.fallbackUrl]);
 
   const sizeClasses =
     size === 'sm'
@@ -48,21 +55,30 @@ export const AppIcon: React.FC<AppIconProps> = ({
         ? 'w-16 h-16 rounded-[18px]'
         : 'w-12 h-12 rounded-[14px]';
 
-  const safeImageUrl =
-    imageUrl && /^(https:\/\/|\/assets\/).+/.test(imageUrl.trim())
-      ? imageUrl.trim()
-      : null;
+  const activeSrc =
+    attempt === 'primary'
+      ? normalized.url
+      : attempt === 'fallback'
+        ? normalized.fallbackUrl
+        : null;
 
-  if (safeImageUrl && !imgError) {
+  if (normalized.isValidFormat && activeSrc) {
     return (
       <div
         className={`${sizeClasses} overflow-hidden shrink-0 bg-white shadow-[0_3px_10px_rgba(44,36,84,0.14)] ring-1 ring-black/10`}
       >
         <img
-          src={safeImageUrl}
+          src={activeSrc}
           alt={productName || productId}
           referrerPolicy="no-referrer"
-          onError={() => setImgError(true)}
+          loading="lazy"
+          onError={() => {
+            if (attempt === 'primary' && normalized.fallbackUrl) {
+              setAttempt('fallback');
+            } else {
+              setAttempt('failed');
+            }
+          }}
           className="w-full h-full object-cover"
         />
       </div>

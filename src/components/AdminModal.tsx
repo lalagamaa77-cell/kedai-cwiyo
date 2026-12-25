@@ -64,6 +64,8 @@ import {
 import {
   formatRupiahFromK,
   formatWhatsAppDisplay,
+  MAX_IMAGE_URL_LENGTH,
+  normalizeProductImageUrl,
   normalizeWhatsAppPhone,
 } from '../utils';
 import { AppIcon } from './AppIcon';
@@ -139,6 +141,10 @@ export const AdminModal: React.FC<AdminModalProps> = ({
     isNew: boolean;
   } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [imgPreviewStatus, setImgPreviewStatus] = useState<
+    'idle' | 'loading' | 'loaded' | 'error'
+  >('idle');
+  const [imgPreviewSrc, setImgPreviewSrc] = useState<string | null>(null);
 
   // Loyalty customer form state
   const [loyaltySearch, setLoyaltySearch] = useState('');
@@ -246,6 +252,56 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       loadAdminData();
     }
   }, [isOpen, isAdmin, isOwner]);
+
+  const editingImageInfo = useMemo(
+    () => normalizeProductImageUrl(editingProduct?.data.imageUrl),
+    [editingProduct?.data.imageUrl],
+  );
+
+  useEffect(() => {
+    if (!editingProduct?.data.imageUrl?.trim()) {
+      setImgPreviewStatus('idle');
+      setImgPreviewSrc(null);
+      return;
+    }
+    if (!editingImageInfo.isValidFormat || !editingImageInfo.url) {
+      setImgPreviewStatus('error');
+      setImgPreviewSrc(null);
+      return;
+    }
+    let cancelled = false;
+    setImgPreviewStatus('loading');
+    setImgPreviewSrc(editingImageInfo.url);
+
+    const tryLoad = (src: string, fallback: string | null) => {
+      const tester = new Image();
+      tester.referrerPolicy = 'no-referrer';
+      tester.onload = () => {
+        if (cancelled) return;
+        setImgPreviewSrc(src);
+        setImgPreviewStatus('loaded');
+      };
+      tester.onerror = () => {
+        if (cancelled) return;
+        if (fallback) {
+          tryLoad(fallback, null);
+        } else {
+          setImgPreviewStatus('error');
+        }
+      };
+      tester.src = src;
+    };
+
+    tryLoad(editingImageInfo.url, editingImageInfo.fallbackUrl);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    editingProduct?.data.imageUrl,
+    editingImageInfo.isValidFormat,
+    editingImageInfo.url,
+    editingImageInfo.fallbackUrl,
+  ]);
 
   const filteredProducts = useMemo(() => {
     const q = adminSearch.trim().toLowerCase();
@@ -385,10 +441,24 @@ export const AdminModal: React.FC<AdminModalProps> = ({
       setErrorMsg('Minimal tambahkan 1 varian harga.');
       return;
     }
+    if (
+      editingProduct.data.imageUrl?.trim() &&
+      !editingImageInfo.isValidFormat
+    ) {
+      setErrorMsg(
+        editingImageInfo.errorHint ||
+          `URL foto produk harus diawali https:// atau /assets/ (maks. ${MAX_IMAGE_URL_LENGTH} karakter).`,
+      );
+      return;
+    }
     setLoading(true);
     setErrorMsg(null);
     try {
-      await saveProductToFirestore(editingProduct.data, editingProduct.isNew);
+      const productToSave: StorefrontProduct = {
+        ...editingProduct.data,
+        imageUrl: editingImageInfo.url ?? '',
+      };
+      await saveProductToFirestore(productToSave, editingProduct.isNew);
       onNotify(`${editingProduct.data.name} tersimpan permanen ke Firebase! ✨`);
       setEditingProduct(null);
       await loadAdminData();
@@ -1291,26 +1361,96 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <label className="block text-[11px] font-bold text-[#5b5282]">
-                      URL Foto / Logo Produk (opsional)
+                      Link Foto / Logo Produk (opsional)
                     </label>
-                    <input
-                      type="url"
-                      maxLength={500}
-                      value={editingProduct.data.imageUrl ?? ''}
-                      onChange={(e) =>
-                        setEditingProduct({
-                          ...editingProduct,
-                          data: {
-                            ...editingProduct.data,
-                            imageUrl: e.target.value,
-                          },
-                        })
-                      }
-                      placeholder="https://... (kosongkan untuk logo otomatis: Netflix, HBO, Canva, dll.)"
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-white border border-[#d9ccf7] text-xs font-semibold"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        inputMode="url"
+                        maxLength={MAX_IMAGE_URL_LENGTH}
+                        value={editingProduct.data.imageUrl ?? ''}
+                        onChange={(e) =>
+                          setEditingProduct({
+                            ...editingProduct,
+                            data: {
+                              ...editingProduct.data,
+                              imageUrl: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="Tempel link gambar (https://..., Google Drive, Dropbox, Imgur, atau /assets/...)"
+                        className="w-full min-h-[40px] pl-3 pr-9 rounded-xl bg-white border border-[#d9ccf7] text-xs font-semibold text-[#2c2454] focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
+                      />
+                      {editingProduct.data.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingProduct({
+                              ...editingProduct,
+                              data: {
+                                ...editingProduct.data,
+                                imageUrl: '',
+                              },
+                            })
+                          }
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-[#7c3aed] hover:bg-[#f3ebff] flex items-center justify-center"
+                          aria-label="Hapus link gambar"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {editingProduct.data.imageUrl?.trim() ? (
+                      <div
+                        className={`rounded-xl border px-3 py-2 text-[11px] leading-snug space-y-1 ${
+                          imgPreviewStatus === 'loaded'
+                            ? 'bg-[#ecfdf5] border-[#86efac] text-[#14532d]'
+                            : imgPreviewStatus === 'error'
+                              ? 'bg-[#fff7ed] border-[#fdba74] text-[#9a3412]'
+                              : 'bg-white border-[#ddd0f8] text-[#5b5282]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          {imgPreviewStatus === 'loaded' && imgPreviewSrc && (
+                            <img
+                              src={imgPreviewSrc}
+                              alt="Preview logo"
+                              referrerPolicy="no-referrer"
+                              className="w-9 h-9 rounded-lg object-cover bg-white ring-1 ring-black/10 shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <p className="font-bold">
+                              {imgPreviewStatus === 'loading' &&
+                                'Sedang mengecek link gambar...'}
+                              {imgPreviewStatus === 'loaded' &&
+                                'Gambar berhasil dimuat ✓'}
+                              {imgPreviewStatus === 'error' &&
+                                'Gambar belum bisa ditampilkan dari link ini.'}
+                            </p>
+                            {editingImageInfo.convertedReason && (
+                              <p className="font-semibold opacity-90">
+                                {editingImageInfo.convertedReason}.
+                              </p>
+                            )}
+                            {imgPreviewStatus === 'error' && (
+                              <p className="font-medium opacity-95">
+                                {editingImageInfo.errorHint ||
+                                  'Pastikan yang ditempel adalah link langsung ke file gambar (buka gambar → klik kanan/tekan tahan → "Salin alamat gambar") dan tidak dikunci/privat.'}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#7a6b9e]">
+                        Kosongkan jika ingin pakai logo otomatis (Netflix, HBO,
+                        Canva, CapCut, Disney+, Spotify, dll.).
+                      </p>
+                    )}
                   </div>
 
                   <label className="inline-flex items-center gap-2 text-xs font-bold text-[#2c2454]">

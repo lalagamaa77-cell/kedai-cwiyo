@@ -41,7 +41,11 @@ import type {
   TestimonialComment,
   Voucher,
 } from './data';
-import { isValidWhatsAppPhone, normalizeWhatsAppPhone } from './utils';
+import {
+  isValidWhatsAppPhone,
+  normalizeProductImageUrl,
+  normalizeWhatsAppPhone,
+} from './utils';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -368,17 +372,14 @@ export async function saveProductToFirestore(
     updatedAt: serverTimestamp(),
   };
 
-  const cleanImageUrl = product.imageUrl?.trim();
-  if (cleanImageUrl) {
-    if (
-      !/^(https:\/\/|\/assets\/).+/.test(cleanImageUrl) ||
-      cleanImageUrl.length > 500
-    ) {
-      throw new Error(
-        'URL foto produk harus diawali https:// atau /assets/ (maks. 500 karakter).',
-      );
-    }
+  const normalizedImage = normalizeProductImageUrl(product.imageUrl);
+  if (!normalizedImage.isValidFormat) {
+    throw new Error(
+      normalizedImage.errorHint ||
+        'URL foto produk harus diawali https:// atau /assets/ (maks. 2000 karakter).',
+    );
   }
+  const cleanImageUrl = normalizedImage.url;
 
   let ref = doc(db, 'products', safeId);
   let exists = false;

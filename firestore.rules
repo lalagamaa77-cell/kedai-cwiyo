@@ -45,7 +45,7 @@ service cloud.firestore {
         && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 100))
         && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
         && (!('discountInfo' in data) || (data.discountInfo is string && data.discountInfo.size() <= 60))
-        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500 && data.imageUrl.matches('^(https://|/assets/).+')))
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 2000 && data.imageUrl.matches('^(https://|/assets/).+')))
         && data.active is bool
         && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
         && data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 25

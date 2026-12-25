@@ -13,7 +13,7 @@
         "subtitle": { "type": "string", "maxLength": 100 },
         "badge": { "type": "string", "maxLength": 24 },
         "discountInfo": { "type": "string", "maxLength": 60 },
-        "imageUrl": { "type": "string", "maxLength": 500, "pattern": "^(https://|/assets/).+" },
+        "imageUrl": { "type": "string", "maxLength": 2000, "pattern": "^(https://|/assets/).+" },
         "active": { "type": "boolean" },
         "sortOrder": { "type": "number" },
         "variants": {

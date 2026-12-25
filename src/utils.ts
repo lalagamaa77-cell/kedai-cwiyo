@@ -276,3 +276,174 @@ export function formatWhatsAppDisplay(normalized: string): string {
   }
   return normalized;
 }
+
+export const MAX_IMAGE_URL_LENGTH = 2000;
+
+export interface NormalizedImageResult {
+  url: string | null;
+  fallbackUrl: string | null;
+  isValidFormat: boolean;
+  convertedReason?: string;
+  errorHint?: string;
+}
+
+export function normalizeProductImageUrl(
+  raw?: string | null,
+): NormalizedImageResult {
+  if (!raw) {
+    return { url: null, fallbackUrl: null, isValidFormat: true };
+  }
+
+  // Strip surrounding whitespace and accidental quotes/angle brackets
+  let candidate = raw.trim().replace(/^["'<]+|["'>]+$/g, '').trim();
+  if (!candidate) {
+    return { url: null, fallbackUrl: null, isValidFormat: true };
+  }
+
+  if (candidate.startsWith('/assets/')) {
+    if (candidate.length > MAX_IMAGE_URL_LENGTH) {
+      return {
+        url: null,
+        fallbackUrl: null,
+        isValidFormat: false,
+        errorHint: `Link terlalu panjang (maks. ${MAX_IMAGE_URL_LENGTH} karakter).`,
+      };
+    }
+    return { url: candidate, fallbackUrl: null, isValidFormat: true };
+  }
+
+  if (/^data:image\//i.test(candidate)) {
+    return {
+      url: null,
+      fallbackUrl: null,
+      isValidFormat: false,
+      errorHint:
+        'Format data:image belum didukung. Gunakan link gambar (https://...) agar hemat & cepat dimuat.',
+    };
+  }
+
+  let convertedReason: string | undefined;
+  let fallbackUrl: string | null = null;
+  let errorHint: string | undefined;
+
+  if (/^http:\/\//i.test(candidate)) {
+    candidate = candidate.replace(/^http:\/\//i, 'https://');
+    convertedReason = 'Link http:// otomatis diubah ke https://';
+  } else if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) {
+    if (!/\s/.test(candidate) && candidate.includes('.')) {
+      candidate = `https://${candidate}`;
+      convertedReason = 'Prefix https:// ditambahkan otomatis';
+    } else {
+      return {
+        url: null,
+        fallbackUrl: null,
+        isValidFormat: false,
+        errorHint:
+          'Format link tidak valid. Pastikan diawali https:// atau /assets/.',
+      };
+    }
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    const host = parsed.hostname.toLowerCase();
+
+    // 1. Google Images redirect link (?imgurl=...)
+    if (
+      (host.includes('google.') || host.includes('bing.com')) &&
+      parsed.pathname.includes('imgres')
+    ) {
+      const imgUrlParam = parsed.searchParams.get('imgurl');
+      if (imgUrlParam) {
+        candidate = imgUrlParam.replace(/^http:\/\//i, 'https://');
+        convertedReason =
+          'Link hasil Google Images otomatis diubah ke link gambar aslinya';
+      }
+    }
+
+    // 2. Re-parse in case redirect extraction changed URL
+    const finalParsed = new URL(candidate);
+    const finalHost = finalParsed.hostname.toLowerCase();
+
+    // 3. Google Drive share / open / uc links
+    if (finalHost === 'drive.google.com') {
+      const fileMatch = finalParsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const idParam = finalParsed.searchParams.get('id');
+      const driveId = fileMatch?.[1] || idParam;
+      if (driveId) {
+        candidate = `https://lh3.googleusercontent.com/d/${driveId}`;
+        fallbackUrl = `https://drive.google.com/thumbnail?id=${driveId}&sz=w512`;
+        convertedReason =
+          'Link Google Drive otomatis diubah ke format gambar langsung';
+        errorHint =
+          'Pastikan akses file Google Drive diset ke "Siapa saja yang memiliki link" (Viewer).';
+      } else {
+        errorHint =
+          'Link Google Drive tidak dikenali. Gunakan link "Salin link" dari file gambarnya.';
+      }
+    } else if (
+      finalHost === 'www.dropbox.com' ||
+      finalHost === 'dropbox.com'
+    ) {
+      // 4. Dropbox share links
+      finalParsed.searchParams.delete('dl');
+      finalParsed.searchParams.set('raw', '1');
+      candidate = finalParsed.toString();
+      convertedReason = 'Link Dropbox otomatis diubah ke format gambar langsung';
+    } else if (finalHost === 'imgur.com' || finalHost === 'www.imgur.com') {
+      // 5. Imgur page link (single image)
+      const imgurMatch = finalParsed.pathname.match(/^\/([a-zA-Z0-9]{5,12})$/);
+      if (imgurMatch) {
+        candidate = `https://i.imgur.com/${imgurMatch[1]}.png`;
+        fallbackUrl = `https://i.imgur.com/${imgurMatch[1]}.jpg`;
+        convertedReason =
+          'Link halaman Imgur otomatis diubah ke link gambar langsung';
+      }
+    } else if (
+      finalHost === 'ibb.co' ||
+      finalHost === 'postimg.cc' ||
+      finalHost.includes('pinterest.') ||
+      finalHost === 'pin.it' ||
+      finalHost.includes('instagram.com') ||
+      finalHost.includes('tiktok.com')
+    ) {
+      // 6. Common page links that are HTML webpages, not direct image files
+      errorHint =
+        'Ini terlihat seperti link halaman web, bukan file gambar langsung. Buka gambarnya lalu pilih "Salin alamat gambar" (Copy image address).';
+    }
+  } catch {
+    return {
+      url: null,
+      fallbackUrl: null,
+      isValidFormat: false,
+      errorHint: 'Format URL tidak valid. Cek kembali link yang ditempel.',
+    };
+  }
+
+  if (!/^https:\/\/.+/.test(candidate)) {
+    return {
+      url: null,
+      fallbackUrl: null,
+      isValidFormat: false,
+      errorHint: 'URL gambar harus diawali https:// atau /assets/.',
+    };
+  }
+
+  if (candidate.length > MAX_IMAGE_URL_LENGTH) {
+    return {
+      url: null,
+      fallbackUrl: null,
+      isValidFormat: false,
+      errorHint: `Link gambar terlalu panjang (maks. ${MAX_IMAGE_URL_LENGTH} karakter). Coba salin alamat gambar langsung atau pakai link yang lebih pendek.`,
+    };
+  }
+
+  return {
+    url: candidate,
+    fallbackUrl,
+    isValidFormat: true,
+    convertedReason,
+    errorHint,
+  };
+}
+
